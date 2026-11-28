@@ -318,6 +318,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 FROM base AS final
 ARG TARGETARCH
 ARG APT_REFRESH=local
+ARG OCI_IMAGE_REVISION=unknown
+ARG OCI_IMAGE_VERSION=unknown
+ARG OCI_IMAGE_SOURCE=https://github.com/CyanAutomation/kaseki-agent
+ARG OCI_IMAGE_CREATED=unknown
+
+LABEL org.opencontainers.image.revision="${OCI_IMAGE_REVISION}" \
+      org.opencontainers.image.version="${OCI_IMAGE_VERSION}" \
+      org.opencontainers.image.source="${OCI_IMAGE_SOURCE}" \
+      org.opencontainers.image.created="${OCI_IMAGE_CREATED}"
 
 # Runtime plus the Node and Go toolchains used by ephemeral repository checks.
 RUN printf 'Refreshing Debian packages for build %s\n' "$APT_REFRESH" \

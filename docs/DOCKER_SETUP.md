@@ -45,6 +45,43 @@ The `/ready` healthcheck confirms the local API is running. It does not contact
 the gateway or Senku, or validate provider authentication/model availability; setup
 avoids a provider request that could incur cost.
 
+## Image provenance
+
+The release image workflow builds from an immutable commit and applies these OCI
+labels to the shared API and coding-worker image:
+
+- `org.opencontainers.image.revision`: full source commit SHA.
+- `org.opencontainers.image.version`: `package.json` version, checked against
+  the requested release version.
+- `org.opencontainers.image.source`: the GitHub repository URL.
+- `org.opencontainers.image.created`: the source commit timestamp in ISO 8601
+  form, which is stable across rebuilds of that commit.
+
+The candidate image is checked for all four labels before promotion. CI also
+publishes a signed build provenance attestation; deployment records should pin
+the verified image digest instead of relying on `latest`.
+
+Local builds default revision, version, and creation labels to `unknown`. To
+record a source revision, build from a clean checkout and pass metadata derived
+from that checkout. A dirty tree must keep the revision as `unknown`, since its
+contents do not match the commit SHA:
+
+```bash
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo 'Build from a clean checkout or leave revision metadata unknown.' >&2
+  exit 1
+fi
+revision="$(git rev-parse HEAD)"
+version="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
+created="$(git show -s --format=%cI "$revision")"
+docker build \
+  --build-arg OCI_IMAGE_REVISION="$revision" \
+  --build-arg OCI_IMAGE_VERSION="$version" \
+  --build-arg OCI_IMAGE_SOURCE=https://github.com/CyanAutomation/kaseki-agent \
+  --build-arg OCI_IMAGE_CREATED="$created" \
+  -t cyanautomation/kaseki-agent:local .
+```
+
 ## Provider and secret files
 
 Supported gateway URL examples include:

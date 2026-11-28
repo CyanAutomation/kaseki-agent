@@ -33,6 +33,9 @@ jobs:
     timeout-minutes: 10
     outputs:
       sha: ${{ steps.metadata.outputs.sha }}
+      version: ${{ steps.metadata.outputs.version }}
+      source: ${{ steps.metadata.outputs.source }}
+      created: ${{ steps.metadata.outputs.created }}
       cache_scope: ${{ steps.metadata.outputs.cache_scope }}
       candidate_hub_tags: ${{ steps.metadata.outputs.candidate_hub_tags }}
       candidate_ghcr_tags: ${{ steps.metadata.outputs.candidate_ghcr_tags }}
@@ -58,9 +61,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           RELEASE_VERSION: ${{ inputs.version }}
           IS_RECOVERY: ${{ inputs.recovery || false }}
+          SOURCE_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"; short_sha="${sha::12}"
+          package_version="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
+          version="${RELEASE_VERSION:-$package_version}"
+          [[ "$version" == "$package_version" ]] || { echo "Release version $version does not match package.json $package_version" >&2; exit 1; }
+          source="https://github.com/${SOURCE_REPOSITORY}"
+          created="$(git show -s --format=%cI "$sha")"
           tags="$(./scripts/docker-promotion-tags.sh "$EVENT_NAME" "$RELEASE_VERSION" "$short_sha" "$IS_RECOVERY")"
           hub_promotion=""; ghcr_promotion=""
           IFS=',' read -r -a tag_entries <<< "$tags"
@@ -72,7 +81,8 @@ jobs:
           [[ -n "$hub_promotion" ]] || { echo "At least one Docker tag is required" >&2; exit 1; }
           candidate="candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           {
-            echo "sha=$sha"; echo "cache_scope=docker-release"
+            echo "sha=$sha"; echo "version=$version"; echo "source=$source"; echo "created=$created"
+            echo "cache_scope=docker-release"
             echo "candidate_hub_tags<<EOF"; echo "${DOCKER_IMAGE}:$candidate"; echo EOF
             echo "candidate_ghcr_tags<<EOF"; echo "ghcr.io/${DOCKER_IMAGE}:$candidate"; echo EOF
             echo "promotion_hub_tags<<EOF"; printf '%s' "$hub_promotion"; echo EOF
@@ -223,6 +233,10 @@ jobs:
           push: true
           build-args: |
             APT_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
+            OCI_IMAGE_REVISION=${{ needs.prepare.outputs.sha }}
+            OCI_IMAGE_VERSION=${{ needs.prepare.outputs.version }}
+            OCI_IMAGE_SOURCE=${{ needs.prepare.outputs.source }}
+            OCI_IMAGE_CREATED=${{ needs.prepare.outputs.created }}
           tags: |
             ${{ needs.prepare.outputs.candidate_hub_tags }}
             ${{ needs.prepare.outputs.candidate_ghcr_tags }}
@@ -352,6 +366,19 @@ jobs:
           set -euo pipefail
           docker manifest inspect "$GHCR_CANDIDATE_IMAGE" | jq -e '[.manifests[].platform | "\(.os)/\(.architecture)"] | index("linux/amd64") and index("linux/arm64")'
           docker run --rm --entrypoint pi "$GHCR_CANDIDATE_IMAGE" --version
+      - name: Verify OCI source metadata
+        env:
+          IMAGE: ghcr.io/${{ env.DOCKER_IMAGE }}@${{ needs.build_candidate.outputs.digest }}
+          EXPECTED_REVISION: ${{ needs.prepare.outputs.sha }}
+          EXPECTED_VERSION: ${{ needs.prepare.outputs.version }}
+          EXPECTED_SOURCE: ${{ needs.prepare.outputs.source }}
+          EXPECTED_CREATED: ${{ needs.prepare.outputs.created }}
+        run: |
+          set -euo pipefail
+          docker image inspect "$IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -Fx "$EXPECTED_REVISION"
+          docker image inspect "$IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' | grep -Fx "$EXPECTED_VERSION"
+          docker image inspect "$IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.source" }}' | grep -Fx "$EXPECTED_SOURCE"
+          docker image inspect "$IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.created" }}' | grep -Fx "$EXPECTED_CREATED"
 
   promote:
     needs: [prepare, build_candidate, verify, scan]
