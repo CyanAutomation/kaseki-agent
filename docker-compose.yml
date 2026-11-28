@@ -37,6 +37,8 @@ services:
       # Soyuz intake is opt-in. Credentials are read from the existing
       # /run/secrets/kaseki mount, not from this environment file.
       SOYUZ_ENABLED: "${SOYUZ_ENABLED:-false}"
+      # The trusted-host publication route stays off outside the approved canary.
+      SOYUZ_KIRISAME_PRODUCER_ENABLED: "${SOYUZ_KIRISAME_PRODUCER_ENABLED:-false}"
       SOYUZ_SUBMISSION_MODE: "${SOYUZ_SUBMISSION_MODE:-optional}"
       SOYUZ_SUBMISSION_ENABLED: "${SOYUZ_SUBMISSION_ENABLED:-false}"
       SOYUZ_API_URL: "${SOYUZ_API_URL:-}"
