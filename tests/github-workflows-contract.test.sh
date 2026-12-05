@@ -558,16 +558,16 @@ assert_contains "$PUBLISH_WORKFLOW" 'echo "cache_scope=docker-release"' \
   'Trusted Docker builds must reuse a stable release cache scope across commits'
 
 for job in build_candidate verify promote; do
-  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a' \
+  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
     "The Docker $job job must audit runner egress"
 done
 assert_step_contains "$PUBLISH_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'Docker jobs must observe outbound connections before considering egress blocks'
-assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a' \
+assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
   'The privileged release job must audit runner egress'
 assert_step_contains "$RELEASE_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'The privileged release job must begin in egress audit mode'
-assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a' \
+assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
   'The npm publishing job must audit runner egress'
 
 assert_contains "$SCORECARD_WORKFLOW" 'schedule:' \
@@ -580,7 +580,7 @@ assert_contains "$SCORECARD_WORKFLOW" 'security-events: write' \
   'OpenSSF Scorecard must be able to upload SARIF results'
 assert_contains "$SCORECARD_WORKFLOW" 'id-token: write' \
   'OpenSSF Scorecard must use OIDC to publish authenticated results'
-assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a' \
+assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
   'OpenSSF Scorecard must audit its own workflow egress'
 assert_step_contains "$SCORECARD_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'OpenSSF Scorecard must begin in egress audit mode'
