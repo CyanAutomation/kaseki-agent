@@ -24,6 +24,13 @@ assert_not_contains() {
   ! grep -Fq -- "$unexpected" "$file" || fail "$message"
 }
 
+assert_matching() {
+  local file="$1"
+  local pattern="$2"
+  local message="$3"
+  grep -Eq -- "$pattern" "$file" || fail "$message"
+}
+
 assert_not_matching() {
   local file="$1"
   local pattern="$2"
@@ -572,7 +579,7 @@ assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runn
 
 assert_contains "$SCORECARD_WORKFLOW" 'schedule:' \
   'OpenSSF Scorecard must run on a schedule'
-assert_contains "$SCORECARD_WORKFLOW" 'ossf/scorecard-action@46dc3187a971a9febf3aeb7f94ccde489f7bb46a' \
+assert_matching "$SCORECARD_WORKFLOW" 'uses: ossf/scorecard-action@[0-9a-f]{40}([[:space:]]|$)' \
   'OpenSSF Scorecard must use a commit-pinned action'
 assert_contains "$SCORECARD_WORKFLOW" 'publish_results: true' \
   'OpenSSF Scorecard results must be published for repository posture tracking'
