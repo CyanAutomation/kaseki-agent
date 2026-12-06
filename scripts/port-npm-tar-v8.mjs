@@ -4,9 +4,9 @@ import path from 'node:path';
 // Temporary port until npm bundles tar 8. Fail closed if the pinned npm
 // changes these call sites; never silently ship a partially patched npm.
 const dirEdits = [
-    ["const tar = require('tar')", "const tar = require('tar')\nconst { Readable } = require('node:stream')"],
-    ['const source = tar.c(options, files)', 'const source = Readable.fromWeb(tar.c(options, files))'],
-    [`    options.onWriteEntry = (entry) => {
+  ["const tar = require('tar')", "const tar = require('tar')\nconst { Readable } = require('node:stream')"],
+  ['const source = tar.c(options, files)', 'const source = Readable.fromWeb(tar.c(options, files))'],
+  [`    options.onWriteEntry = (entry) => {
       if (entry.path === 'package.json') {
         entry.absolute = strippedPath
         entry.stat.size = size
@@ -70,7 +70,7 @@ const edits = [
   ]],
   ['lib/utils/tar.js', [
     ['const stream = tar.t({', 'await tar.t({\n    input: tarball,'],
-    ["  stream.end(tarball)\n", ''],
+    ['  stream.end(tarball)\n', ''],
   ]],
   ['lib/commands/stage/download.js', [
     [`    const stream = tar.t({
