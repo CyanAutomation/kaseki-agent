@@ -100,15 +100,15 @@ describe('Docker global package registry verification', () => {
       { name: 'npm', selector: 'npm@12.2.3' },
       { name: '@earendil-works/pi-coding-agent', selector: '@earendil-works/pi-coding-agent@1.6.1' },
       { name: '@earendil-works/pi-server', selector: '@earendil-works/pi-server@1.1.0' },
-      { name: 'undici', selector: 'undici@8.13.1' },
+      { name: 'undici', selector: 'undici@8.14.0' },
       { name: 'undici-v6', selector: 'undici@6.29.1' },
       { name: 'undici-v7', selector: 'undici@7.30.1' },
-      { name: 'brace-expansion', selector: 'brace-expansion@5.1.0' },
+      { name: 'brace-expansion', selector: 'brace-expansion@5.1.2' },
       { name: 'brace-expansion-v1', selector: 'brace-expansion@1.1.21' },
       { name: 'brace-expansion-v2', selector: 'brace-expansion@2.1.7' },
     ]);
     expect(manifest.overrides).toEqual({
-      'brace-expansion': '5.1.0',
+      'brace-expansion': '5.1.2',
       'cross-spawn': '7.1.2',
       'minimatch@^11.0.0': '11.0.10',
       'ws@^8.0.0': '8.23.1',
@@ -122,8 +122,8 @@ describe('Docker global package registry verification', () => {
     const lock = JSON.parse(readFileSync(toolchainLockPath, 'utf8')) as {
       packages: Record<string, { version?: string }>;
     };
-    expect(lock.packages['node_modules/brace-expansion']?.version).toBe('5.1.0');
-    expect(lock.packages['node_modules/undici']?.version).toBe('8.13.1');
+    expect(lock.packages['node_modules/brace-expansion']?.version).toBe('5.1.2');
+    expect(lock.packages['node_modules/undici']?.version).toBe('8.14.0');
     expect(lock.packages['node_modules/undici-v6']?.version).toBe('6.29.1');
     expect(lock.packages['node_modules/undici-v7']?.version).toBe('7.30.1');
     expect(lock.packages['node_modules/brace-expansion-v1']?.version).toBe('1.1.21');
