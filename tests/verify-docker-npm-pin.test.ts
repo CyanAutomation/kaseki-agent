@@ -109,6 +109,9 @@ describe('Docker global package registry verification', () => {
     ]);
     expect(manifest.overrides).toEqual({
       'brace-expansion': '5.1.0',
+      'cross-spawn': '7.1.2',
+      'minimatch@^11.0.0': '11.0.10',
+      'ws@^8.0.0': '8.23.1',
       npm: { 'brace-expansion': '5.0.12', undici: '6.29.1' },
       '@earendil-works/pi-coding-agent': { 'brace-expansion': '5.0.12', undici: '8.12.3' },
       '@earendil-works/pi-server': { 'brace-expansion': '5.0.12', undici: '8.12.3' },

@@ -12,7 +12,8 @@ ARG NODE_IMAGE=docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8e
 FROM ${NODE_IMAGE} AS base
 WORKDIR /opt/kaseki/image-toolchain
 COPY docker/image-toolchain/package.json docker/image-toolchain/package-lock.json ./
-COPY scripts/patch-image-dependency-bundles.mjs scripts/verify-image-dependency-versions.mjs scripts/image-dependency-rules.mjs scripts/port-npm-tar-v8.mjs /tmp/
+COPY scripts/patch-image-dependency-bundles.mjs scripts/verify-image-dependency-versions.mjs scripts/image-dependency-rules.mjs /tmp/
+COPY scripts/port-npm-tar-v8.mjs /tmp/
 RUN --mount=type=secret,id=proxy_ca,required=false \
     --mount=type=cache,target=/root/.npm \
     if [ -r /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi \
