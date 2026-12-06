@@ -12,7 +12,7 @@ ARG NODE_IMAGE=docker.io/library/node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8e
 FROM ${NODE_IMAGE} AS base
 WORKDIR /opt/kaseki/image-toolchain
 COPY docker/image-toolchain/package.json docker/image-toolchain/package-lock.json ./
-COPY scripts/patch-image-dependency-bundles.mjs scripts/verify-image-dependency-versions.mjs scripts/image-dependency-rules.mjs /tmp/
+COPY scripts/patch-image-dependency-bundles.mjs scripts/verify-image-dependency-versions.mjs scripts/image-dependency-rules.mjs scripts/port-npm-tar-v8.mjs /tmp/
 RUN --mount=type=secret,id=proxy_ca,required=false \
     --mount=type=cache,target=/root/.npm \
     if [ -r /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi \
@@ -26,7 +26,7 @@ RUN --mount=type=secret,id=proxy_ca,required=false \
     && node /tmp/verify-image-dependency-versions.mjs /usr/local/lib/node_modules \
     && ln -sf /usr/local/lib/node_modules/bun/bin/bun.exe /usr/local/bin/bun \
     && bun --version \
-    && rm -rf /opt/kaseki/image-toolchain /tmp/patch-image-dependency-bundles.mjs /tmp/verify-image-dependency-versions.mjs /tmp/image-dependency-rules.mjs
+    && rm -rf /opt/kaseki/image-toolchain /tmp/patch-image-dependency-bundles.mjs /tmp/verify-image-dependency-versions.mjs /tmp/image-dependency-rules.mjs /tmp/port-npm-tar-v8.mjs
 WORKDIR /
 
 FROM base AS deps
@@ -126,8 +126,11 @@ RUN --mount=type=secret,id=proxy_ca,required=false \
     && npm ci --strict-ssl=true --omit=optional --no-audit --prefer-offline --ignore-scripts \
     && node /app/scripts/patch-image-dependency-bundles.mjs /usr/local/lib/node_modules /usr/local/lib/node_modules /app/node_modules \
     && node /app/scripts/verify-image-dependency-versions.mjs /usr/local/lib/node_modules /app/node_modules \
+    && bash /app/scripts/smoke-image-npm-tar.sh /usr/local/lib/node_modules/npm/bin/npm-cli.js \
+    && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/npm/bin/npm-cli.js \
+    && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/semantic-release/node_modules/npm/bin/npm-cli.js \
     && npm run build \
-    && rm /app/scripts/patch-image-dependency-bundles.mjs /app/scripts/verify-image-dependency-versions.mjs
+    && rm /app/scripts/patch-image-dependency-bundles.mjs /app/scripts/verify-image-dependency-versions.mjs /app/scripts/port-npm-tar-v8.mjs
 RUN test -f /app/dist/kaseki-api-service.js \
     && test -f /app/dist/run-scorecard.js \
     && test -f /app/dist/run-scorecard-markdown.js
