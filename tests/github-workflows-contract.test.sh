@@ -442,7 +442,7 @@ assert_contains "$ROOT_DIR/scripts/docker-promotion-tags.sh" "printf 'latest,mai
 
 assert_job_contains "$CI_WORKFLOW" 'workflow_lint' 'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.9' \
   'CI must run a version-pinned actionlint check'
-assert_job_contains "$CI_WORKFLOW" 'workflow_lint' 'zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd' \
+assert_job_contains "$CI_WORKFLOW" 'workflow_lint' 'zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1' \
   'CI must run a commit-pinned zizmor check'
 assert_job_contains "$CI_WORKFLOW" 'workflow_lint' 'advanced-security: false' \
   'The zizmor workflow lint job must run without elevated security-events permissions'
@@ -565,16 +565,16 @@ assert_contains "$PUBLISH_WORKFLOW" 'echo "cache_scope=docker-release"' \
   'Trusted Docker builds must reuse a stable release cache scope across commits'
 
 for job in build_candidate verify promote; do
-  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
+  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
     "The Docker $job job must audit runner egress"
 done
 assert_step_contains "$PUBLISH_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'Docker jobs must observe outbound connections before considering egress blocks'
-assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
+assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
   'The privileged release job must audit runner egress'
 assert_step_contains "$RELEASE_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'The privileged release job must begin in egress audit mode'
-assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
+assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
   'The npm publishing job must audit runner egress'
 
 assert_contains "$SCORECARD_WORKFLOW" 'schedule:' \
@@ -587,7 +587,7 @@ assert_contains "$SCORECARD_WORKFLOW" 'security-events: write' \
   'OpenSSF Scorecard must be able to upload SARIF results'
 assert_contains "$SCORECARD_WORKFLOW" 'id-token: write' \
   'OpenSSF Scorecard must use OIDC to publish authenticated results'
-assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c' \
+assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
   'OpenSSF Scorecard must audit its own workflow egress'
 assert_step_contains "$SCORECARD_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'OpenSSF Scorecard must begin in egress audit mode'
