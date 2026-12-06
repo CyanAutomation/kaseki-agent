@@ -7,6 +7,21 @@ export const IMAGE_DEPENDENCY_RULES = {
     4: { fixedVersion: '5.0.7', noSameMajorFix: true },
     5: { fixedVersion: '5.0.12', sourceDirectory: 'brace-expansion' },
   },
+  'cross-spawn': {
+    7: { fixedVersion: '7.1.0' },
+  },
+  minimatch: {
+    11: { fixedVersion: '11.0.7' },
+  },
+  tar: {
+    // npm still ships 7.x, but the advisories have no 7.x fix. Limit the
+    // major upgrade to npm's own bundle; verify the other trees fail closed.
+    7: { fixedVersion: '8.1.3', sourceDirectory: 'tar', bundleOwner: 'npm' },
+    8: { fixedVersion: '8.0.0' },
+  },
+  ws: {
+    8: { fixedVersion: '8.23.0' },
+  },
   handlebars: {
     4: { fixedVersion: '4.7.10' },
   },

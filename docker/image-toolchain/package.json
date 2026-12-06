@@ -11,12 +11,16 @@
     "brace-expansion-v2": "npm:brace-expansion@2.1.7",
     "bun": "1.4.5",
     "npm": "12.2.3",
+    "tar": "8.1.3",
     "undici": "8.13.1",
     "undici-v6": "npm:undici@6.29.1",
     "undici-v7": "npm:undici@7.30.1"
   },
   "overrides": {
     "brace-expansion": "5.1.0",
+    "cross-spawn": "7.1.2",
+    "minimatch@^11.0.0": "11.0.10",
+    "ws@^8.0.0": "8.23.1",
     "npm": {
       "brace-expansion": "5.0.12",
       "undici": "6.29.1"

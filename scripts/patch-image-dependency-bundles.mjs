@@ -3,6 +3,7 @@
 import { cpSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { portNpmTarV8 } from './port-npm-tar-v8.mjs';
 import { compareVersions, dependencyRule } from './image-dependency-rules.mjs';
 
 function packageInventory(roots) {
@@ -34,7 +35,9 @@ function sourceForPackage(sourcesRoot, packageName, rule) {
 
   const sourcePath = path.resolve(sourcesRoot, rule.sourceDirectory);
   const sourcePackage = JSON.parse(readFileSync(path.join(sourcePath, 'package.json'), 'utf8'));
-  if (sourcePackage.name !== packageName || compareVersions(sourcePackage.version, rule.fixedVersion) < 0) {
+  const comparison = compareVersions(sourcePackage.version, rule.fixedVersion);
+  if (sourcePackage.name !== packageName || comparison === null || comparison < 0
+      || sourcePackage.version.split('.')[0] !== rule.fixedVersion.split('.')[0]) {
     throw new Error(`Replacement source ${sourcePath} must be ${packageName}@${rule.fixedVersion} or newer.`);
   }
   return { sourcePath, fixedVersion: rule.fixedVersion };
@@ -61,6 +64,17 @@ export function patchVulnerableDependencyBundles(sourcesRoot, targetRoots) {
     }
     if (comparison >= 0) continue;
 
+    let npmRoot;
+    if (rule.bundleOwner) {
+      const modules = path.dirname(installedPackage.directory);
+      npmRoot = path.dirname(modules);
+      const owner = path.join(npmRoot, 'package.json');
+      if (path.basename(modules) !== 'node_modules'
+          || JSON.parse(readFileSync(owner, 'utf8')).name !== rule.bundleOwner) {
+        throw new Error(`Refusing to replace ${installedPackage.name}@${installedPackage.version} outside the ${rule.bundleOwner} bundle: ${installedPackage.directory}`);
+      }
+    }
+
     const { sourcePath } = sourceForPackage(sourcesRoot, installedPackage.name, rule);
     if (path.resolve(installedPackage.directory) === sourcePath) {
       throw new Error(`Vulnerable replacement source found at ${sourcePath}.`);
@@ -70,10 +84,12 @@ export function patchVulnerableDependencyBundles(sourcesRoot, targetRoots) {
       installedVersion: installedPackage.version,
       directory: installedPackage.directory,
       sourcePath,
+      npmRoot,
     });
   }
 
   for (const replacement of replacements) {
+    if (replacement.npmRoot) portNpmTarV8(replacement.npmRoot);
     rmSync(replacement.directory, { recursive: true, force: true });
     cpSync(replacement.sourcePath, replacement.directory, { recursive: true, force: true });
   }
@@ -88,7 +104,7 @@ if (isMain) {
     if (!sourcesRoot) throw new Error('Usage: patch-image-dependency-bundles.mjs <sources-node_modules> <target-node_modules...>');
     const replacements = patchVulnerableDependencyBundles(sourcesRoot, targetRoots);
     if (replacements.length === 0) {
-      process.stdout.write('No vulnerable bundled brace-expansion or undici copies needed replacement.\n');
+      process.stdout.write('No vulnerable bundled dependencies needed replacement.\n');
     } else {
       for (const replacement of replacements) {
         process.stdout.write(`${replacement.directory}: ${replacement.name}@${replacement.installedVersion} -> ${replacement.name}@${JSON.parse(readFileSync(path.join(replacement.sourcePath, 'package.json'), 'utf8')).version}\n`);

@@ -67,7 +67,7 @@ if (isMain) {
   const roots = process.argv.slice(2);
   try {
     verifyImageDependencyVersions(roots);
-    process.stdout.write(`No vulnerable brace-expansion, handlebars, or undici versions found under ${roots.join(', ')}.\n`);
+    process.stdout.write(`No vulnerable tracked image dependency versions found under ${roots.join(', ')}.\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

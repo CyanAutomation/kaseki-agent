@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -51,6 +51,54 @@ describe('image bundled dependency patching', () => {
       expect(readFileSync(path.join(targets, '@earendil-works/pi-coding-agent/node_modules/undici/replacement.txt'), 'utf8')).toBe('undici-eight-fixed');
       expect(JSON.parse(readFileSync(path.join(targets, 'already-safe/node_modules/undici/package.json'), 'utf8')).version).toBe('7.30.1');
       expect(readFileSync(path.join(targets, 'already-safe/node_modules/undici/replacement.txt'), 'utf8')).toBe('keep-safe');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('replaces tar 7 only in npm bundles, including the semantic-release copy', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'kaseki-tar-patch-'));
+    const sources = path.join(root, 'sources');
+    const globalModules = path.join(root, 'global');
+    const appModules = path.join(root, 'app');
+    try {
+      createPackage(sources, 'tar', 'tar', '8.1.3', 'tar-fixed');
+      const locations = [
+        [globalModules, 'npm'],
+        [appModules, 'npm'],
+        [appModules, 'semantic-release/node_modules/npm'],
+      ];
+      for (const [target, npm] of locations) {
+        for (const file of [
+          'package.json',
+          'lib/commands/stage/download.js',
+          'lib/utils/tar.js',
+          'node_modules/libnpmdiff/lib/tarball.js',
+          'node_modules/libnpmdiff/lib/untar.js',
+          'node_modules/pacote/lib/dir.js',
+          'node_modules/pacote/lib/fetcher.js',
+          'node_modules/pacote/lib/util/tar-create-options.js',
+        ]) {
+          const destination = path.join(target, npm, file);
+          mkdirSync(path.dirname(destination), { recursive: true });
+          cpSync(path.resolve('node_modules/npm', file), destination);
+        }
+        createPackage(target, path.join(npm, 'node_modules/tar'), 'tar', '7.5.22', 'tar-old');
+      }
+      execFileSync('node', [patcher, sources, globalModules, appModules], { encoding: 'utf8' });
+      for (const [target, npm] of locations) {
+        expect(readFileSync(path.join(target, npm, 'node_modules/tar/replacement.txt'), 'utf8')).toBe('tar-fixed');
+      }
+
+      createPackage(appModules, 'other', 'other', '1.0.0');
+      createPackage(appModules, 'other/node_modules/tar', 'tar', '7.5.22', 'untouched');
+      try {
+        execFileSync('node', [patcher, sources, appModules], { encoding: 'utf8', stdio: 'pipe' });
+        throw new Error('Expected the patcher to refuse a major upgrade outside npm');
+      } catch (error) {
+        expect((error as NodeJS.ErrnoException & { stderr?: string }).stderr).toContain('outside the npm bundle');
+      }
+      expect(readFileSync(path.join(appModules, 'other/node_modules/tar/replacement.txt'), 'utf8')).toBe('untouched');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
