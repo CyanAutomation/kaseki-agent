@@ -4,7 +4,7 @@
   "private": true,
   "description": "Pinned Node tools installed in the Kaseki container image",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-server": "1.1.0",
     "brace-expansion": "5.1.2",
     "brace-expansion-v1": "npm:brace-expansion@1.1.21",
