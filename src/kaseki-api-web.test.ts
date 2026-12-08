@@ -1,7 +1,12 @@
+/** @jest-environment ./tests/support/web-console-jest-environment.cjs */
 /* global Document, HTMLTextAreaElement, HTMLSelectElement */
 // Contract: docs/API.md#trigger-a-run
-import { JSDOM, VirtualConsole } from 'jsdom';
+import type { JSDOM as JSDOMInstance } from 'jsdom';
 import { getWebConsoleResponse } from './kaseki-api-web';
+
+const { JSDOM, VirtualConsole } = (globalThis as typeof globalThis & {
+  webConsoleJsdom: typeof import('jsdom');
+}).webConsoleJsdom;
 
 type FetchInit = {
   method?: string;
@@ -26,7 +31,7 @@ type FetchHandler = (path: string, init?: FetchInit) => MockResponse | Promise<M
 type RouteResponse = MockResponse | Promise<MockResponse> | FetchHandler;
 type RouteResponses = Record<string, RouteResponse>;
 
-const openDoms: JSDOM[] = [];
+const openDoms: JSDOMInstance[] = [];
 
 async function fetchConsole(path = '/'): Promise<{ response: Response; body: string }> {
   const { status, headers, body } = getWebConsoleResponse(path);
