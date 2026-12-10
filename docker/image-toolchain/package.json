@@ -4,14 +4,14 @@
   "private": true,
   "description": "Pinned Node tools installed in the Kaseki container image",
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.6.1",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-server": "1.1.0",
     "brace-expansion": "5.1.2",
     "brace-expansion-v1": "npm:brace-expansion@1.1.21",
     "brace-expansion-v2": "npm:brace-expansion@2.1.7",
     "bun": "1.4.5",
     "npm": "12.2.3",
-    "tar": "8.1.3",
+    "tar": "8.1.4",
     "undici": "8.14.0",
     "undici-v6": "npm:undici@6.29.1",
     "undici-v7": "npm:undici@7.30.1"
