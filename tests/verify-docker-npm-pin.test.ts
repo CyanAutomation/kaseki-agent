@@ -100,7 +100,7 @@ describe('Docker global package registry verification', () => {
       { name: 'npm', selector: 'npm@12.2.3' },
       { name: '@earendil-works/pi-coding-agent', selector: '@earendil-works/pi-coding-agent@1.8.0' },
       { name: '@earendil-works/pi-server', selector: '@earendil-works/pi-server@1.1.0' },
-      { name: 'undici', selector: 'undici@8.14.0' },
+      { name: 'undici', selector: 'undici@8.14.1' },
       { name: 'undici-v6', selector: 'undici@6.29.1' },
       { name: 'undici-v7', selector: 'undici@7.30.1' },
       { name: 'brace-expansion', selector: 'brace-expansion@5.1.2' },
@@ -123,7 +123,7 @@ describe('Docker global package registry verification', () => {
       packages: Record<string, { version?: string }>;
     };
     expect(lock.packages['node_modules/brace-expansion']?.version).toBe('5.1.2');
-    expect(lock.packages['node_modules/undici']?.version).toBe('8.14.0');
+    expect(lock.packages['node_modules/undici']?.version).toBe('8.14.1');
     expect(lock.packages['node_modules/undici-v6']?.version).toBe('6.29.1');
     expect(lock.packages['node_modules/undici-v7']?.version).toBe('7.30.1');
     expect(lock.packages['node_modules/brace-expansion-v1']?.version).toBe('1.1.21');
