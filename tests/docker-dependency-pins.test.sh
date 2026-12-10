@@ -13,7 +13,7 @@ if ! jq -e '
   .dependencies["brace-expansion-v1"] == "npm:brace-expansion@1.1.21" and
   .dependencies["brace-expansion-v2"] == "npm:brace-expansion@2.1.7" and
   (.dependencies | has("brace-expansion-v3") | not) and
-  .dependencies.undici == "8.14.0" and
+  .dependencies.undici == "8.14.1" and
   .dependencies["undici-v6"] == "npm:undici@6.29.1" and
   .dependencies["undici-v7"] == "npm:undici@7.30.1" and
   .overrides["brace-expansion"] == "5.1.2" and
