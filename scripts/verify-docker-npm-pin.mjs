@@ -35,19 +35,22 @@ export function extractImageToolchainSelectors(manifest) {
     selectors.set(name, selector);
   }
 
+  // The reviewed floor is separate from the exact installed pin. A later
+  // stable 5.x release must still agree with the manifest override and lock.
+  const braceExpansion = manifest.dependencies['brace-expansion'];
+  if (!semver.satisfies(braceExpansion, '^5.1.4')) {
+    throw new Error('Image toolchain brace-expansion must pin a stable 5.x release at or above 5.1.4');
+  }
+  if (manifest.overrides?.['brace-expansion'] !== braceExpansion) {
+    throw new Error('Image toolchain brace-expansion override must match its exact dependency pin');
+  }
+
   const requiredOverrides = {
-    'brace-expansion': '5.1.2',
     npm: { 'brace-expansion': '5.0.12', undici: '6.29.1' },
     '@earendil-works/pi-coding-agent': { 'brace-expansion': '5.0.12', undici: '8.12.3' },
     '@earendil-works/pi-server': { 'brace-expansion': '5.0.12', undici: '8.12.3' },
   };
   for (const [parent, required] of Object.entries(requiredOverrides)) {
-    if (typeof required === 'string') {
-      if (manifest.overrides?.[parent] !== required) {
-        throw new Error(`Image toolchain override for ${parent} must pin to ${required}`);
-      }
-      continue;
-    }
     for (const [name, version] of Object.entries(required)) {
       if (manifest.overrides?.[parent]?.[name] !== version) {
         throw new Error(`Image toolchain override for ${parent} must pin ${name} to ${version}`);
