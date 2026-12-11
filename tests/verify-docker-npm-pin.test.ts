@@ -103,12 +103,12 @@ describe('Docker global package registry verification', () => {
       { name: 'undici', selector: 'undici@8.14.1' },
       { name: 'undici-v6', selector: 'undici@6.29.1' },
       { name: 'undici-v7', selector: 'undici@7.30.1' },
-      { name: 'brace-expansion', selector: 'brace-expansion@5.1.2' },
+      { name: 'brace-expansion', selector: `brace-expansion@${manifest.dependencies['brace-expansion']}` },
       { name: 'brace-expansion-v1', selector: 'brace-expansion@1.1.21' },
       { name: 'brace-expansion-v2', selector: 'brace-expansion@2.1.7' },
     ]);
     expect(manifest.overrides).toEqual({
-      'brace-expansion': '5.1.2',
+      'brace-expansion': manifest.dependencies['brace-expansion'],
       'cross-spawn': '7.1.2',
       'minimatch@^11.0.0': '11.0.10',
       'ws@^8.0.0': '8.23.1',
@@ -120,9 +120,12 @@ describe('Docker global package registry verification', () => {
 
   test('locks patched replacement sources for nested dependency repair', () => {
     const lock = JSON.parse(readFileSync(toolchainLockPath, 'utf8')) as {
-      packages: Record<string, { version?: string }>;
+      packages: Record<string, { version?: string; dependencies?: Record<string, string> }>;
     };
-    expect(lock.packages['node_modules/brace-expansion']?.version).toBe('5.1.2');
+    const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
+    const selectedBraceExpansion = manifest.dependencies['brace-expansion'];
+    expect(lock.packages['node_modules/brace-expansion']?.version).toBe(selectedBraceExpansion);
+    expect(lock.packages['']?.dependencies?.['brace-expansion']).toBe(selectedBraceExpansion);
     expect(lock.packages['node_modules/undici']?.version).toBe('8.14.1');
     expect(lock.packages['node_modules/undici-v6']?.version).toBe('6.29.1');
     expect(lock.packages['node_modules/undici-v7']?.version).toBe('7.30.1');
@@ -132,6 +135,20 @@ describe('Docker global package registry verification', () => {
     // npm ships its own undici copy in the npm tarball; the Docker build replaces it from undici-v6.
     expect(lock.packages['node_modules/npm/node_modules/undici']?.version).toBe('6.29.1');
     expect(lock.packages['node_modules/brace-expansion-v3']).toBeUndefined();
+  });
+
+  test.each([
+    ['5.1.5', '5.1.5', true],
+    ['5.1.4', '5.1.3', false],
+    ['5.1.3', '5.1.3', false],
+    ['5.1.5-beta.1', '5.1.5-beta.1', false],
+    ['6.0.0', '6.0.0', false],
+    ['^5.1.4', '^5.1.4', false],
+  ])('handles the brace-expansion compatibility policy for %s / %s', (version, override, ok) => {
+    const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
+    manifest.dependencies['brace-expansion'] = version;
+    manifest.overrides['brace-expansion'] = override;
+    expect(JSON.parse(runVerifier('extract', { manifest })).ok).toBe(ok);
   });
 
   test('accepts published metadata with an exact version and compatible engine', () => {
