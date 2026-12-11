@@ -69,6 +69,10 @@ updates:
     # Only update direct dependencies (not transitive)
     allow:
       - dependency-type: "direct"
+    # Migrate TypeScript as a coordinated toolchain change once its lint/test peers support it.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     # Increase if you want more concurrent PRs
     open-pull-requests-limit: 5
     # Request review from the maintainers team
