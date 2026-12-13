@@ -253,10 +253,11 @@ export class LocalKasekiApiClient {
 
     if (!response.ok) {
       if (response.status === 422) {
-        const payload = await response.json().catch(() => ({}));
+        const raw: unknown = await response.json().catch(() => null);
+        const payload = typeof raw === 'object' && raw !== null ? raw : {};
         throw new TaskAdmissionRejectedError(
-          typeof payload.detail === 'string' ? payload.detail : 'Task rejected by safety admission gate',
-          payload.admission,
+          'detail' in payload && typeof payload.detail === 'string' ? payload.detail : 'Task rejected by safety admission gate',
+          'admission' in payload ? payload.admission : undefined,
         );
       }
       const detail = await this.readErrorDetail(response);
