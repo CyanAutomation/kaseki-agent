@@ -118,19 +118,22 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json tsconfig.scripts.json eslint.config.js ./
 COPY src ./src
 COPY scripts ./scripts
-# `fallow`'s optional type-aware analyzer pulls a second TypeScript compiler
-# binary that Kaseki does not use at runtime. Omit optional packages so that
-# build-only analyzer is not carried into the production image.
+# TypeScript 7 delivers its platform compiler as an optional dependency.
+# Install build dependencies first, then reinstall from the same lock with
+# optional packages omitted so build-only native tools stay out of the final image.
 RUN --mount=type=secret,id=proxy_ca,required=false \
     --mount=type=cache,target=/root/.npm \
     if [ -r /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi \
+    && npm ci --strict-ssl=true --include=optional --no-audit --prefer-offline --ignore-scripts \
+    && node /app/scripts/patch-image-dependency-bundles.mjs /usr/local/lib/node_modules /usr/local/lib/node_modules /app/node_modules \
+    && node /app/scripts/verify-image-dependency-versions.mjs /usr/local/lib/node_modules /app/node_modules \
+    && npm run build \
     && npm ci --strict-ssl=true --omit=optional --no-audit --prefer-offline --ignore-scripts \
     && node /app/scripts/patch-image-dependency-bundles.mjs /usr/local/lib/node_modules /usr/local/lib/node_modules /app/node_modules \
     && node /app/scripts/verify-image-dependency-versions.mjs /usr/local/lib/node_modules /app/node_modules \
     && bash /app/scripts/smoke-image-npm-tar.sh /usr/local/lib/node_modules/npm/bin/npm-cli.js \
     && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/npm/bin/npm-cli.js \
     && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/semantic-release/node_modules/npm/bin/npm-cli.js \
-    && npm run build \
     && rm /app/scripts/patch-image-dependency-bundles.mjs /app/scripts/verify-image-dependency-versions.mjs /app/scripts/port-npm-tar-v8.mjs
 RUN test -f /app/dist/kaseki-api-service.js \
     && test -f /app/dist/run-scorecard.js \
