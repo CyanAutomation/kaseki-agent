@@ -17,6 +17,27 @@ const textFixture = (name: string) => readFileSync(
   path.join(fixturesDir, `${name}.txt`),
   'utf8',
 );
+// Deliberately independent of the versions installed in the released image.
+const selectorFixture = {
+  dependencies: {
+    '@earendil-works/pi-coding-agent': '9.8.7',
+    '@earendil-works/pi-server': '1.1.0',
+    'brace-expansion': '5.1.4',
+    'brace-expansion-v1': 'npm:brace-expansion@1.1.21',
+    'brace-expansion-v2': 'npm:brace-expansion@2.1.7',
+    'bun': '2.3.4',
+    'npm': '12.3.4',
+    'undici': '8.14.1',
+    'undici-v6': 'npm:undici@6.29.1',
+    'undici-v7': 'npm:undici@7.30.1',
+  },
+  overrides: {
+    'brace-expansion': '5.1.4',
+    npm: { 'brace-expansion': '5.0.12', undici: '6.29.1' },
+    '@earendil-works/pi-coding-agent': { 'brace-expansion': '5.0.12', undici: '8.12.3' },
+    '@earendil-works/pi-server': { 'brace-expansion': '5.0.12', undici: '8.12.3' },
+  },
+};
 const pin = { name: 'example', selector: 'example@1.2.3' };
 const verifierModuleUrl = pathToFileURL(path.resolve(process.cwd(), 'scripts/verify-docker-npm-pin.mjs')).href;
 
@@ -91,22 +112,26 @@ describe('Docker global package registry verification', () => {
     expect(lock.packages['node_modules/handlebars']?.version).toBe('4.7.10');
   });
 
-  test('extracts exact reviewed selectors from the lockfile-backed image toolchain', () => {
-    const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
+  test('extracts exact direct, scoped and aliased selectors from a synthetic manifest', () => {
+    const manifest = selectorFixture;
     const response = JSON.parse(runVerifier('extract', { manifest })) as { ok: boolean; result: unknown };
     expect(response.ok).toBe(true);
     expect(response.result).toEqual([
-      { name: 'bun', selector: 'bun@1.4.5' },
-      { name: 'npm', selector: 'npm@12.2.3' },
-      { name: '@earendil-works/pi-coding-agent', selector: '@earendil-works/pi-coding-agent@1.9.1' },
+      { name: 'bun', selector: 'bun@2.3.4' },
+      { name: 'npm', selector: 'npm@12.3.4' },
+      { name: '@earendil-works/pi-coding-agent', selector: '@earendil-works/pi-coding-agent@9.8.7' },
       { name: '@earendil-works/pi-server', selector: '@earendil-works/pi-server@1.1.0' },
       { name: 'undici', selector: 'undici@8.14.1' },
       { name: 'undici-v6', selector: 'undici@6.29.1' },
       { name: 'undici-v7', selector: 'undici@7.30.1' },
-      { name: 'brace-expansion', selector: `brace-expansion@${manifest.dependencies['brace-expansion']}` },
+      { name: 'brace-expansion', selector: 'brace-expansion@5.1.4' },
       { name: 'brace-expansion-v1', selector: 'brace-expansion@1.1.21' },
       { name: 'brace-expansion-v2', selector: 'brace-expansion@2.1.7' },
     ]);
+  });
+
+  test('keeps the reviewed production image toolchain overrides', () => {
+    const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
     expect(manifest.overrides).toEqual({
       'brace-expansion': manifest.dependencies['brace-expansion'],
       'cross-spawn': '7.1.2',
@@ -123,6 +148,17 @@ describe('Docker global package registry verification', () => {
       packages: Record<string, { version?: string; dependencies?: Record<string, string> }>;
     };
     const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
+    const response = JSON.parse(runVerifier('extract', { manifest })) as {
+      ok: boolean;
+      result: Array<{ name: string; selector: string }>;
+    };
+    expect(response.ok).toBe(true);
+    for (const [name, pin] of Object.entries(manifest.dependencies) as Array<[string, string]>) {
+      expect(lock.packages['']?.dependencies?.[name]).toBe(pin);
+    }
+    for (const { name, selector } of response.result) {
+      expect(lock.packages[`node_modules/${name}`]?.version).toBe(selector.slice(selector.lastIndexOf('@') + 1));
+    }
     const selectedBraceExpansion = manifest.dependencies['brace-expansion'];
     expect(lock.packages['node_modules/brace-expansion']?.version).toBe(selectedBraceExpansion);
     expect(lock.packages['']?.dependencies?.['brace-expansion']).toBe(selectedBraceExpansion);
@@ -166,11 +202,10 @@ describe('Docker global package registry verification', () => {
   });
 
   test('accepts the Bun runtime pin when its package metadata omits a Node engine range', () => {
-    const manifest = JSON.parse(readFileSync(toolchainManifestPath, 'utf8'));
-    const response = JSON.parse(runVerifier('verifyPins', { manifest })) as { ok: boolean; result: string[] };
+    const response = JSON.parse(runVerifier('verifyPins', { manifest: selectorFixture })) as { ok: boolean; result: string[] };
 
     expect(response.ok).toBe(true);
-    expect(response.result).toContain('bun@1.4.5');
+    expect(response.result).toContain('bun@2.3.4');
   });
 
   test('normalizes npm metadata that only reports a version', () => {
