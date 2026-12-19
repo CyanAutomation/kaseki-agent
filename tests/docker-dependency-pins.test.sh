@@ -7,7 +7,7 @@ toolchain_manifest="$repo_root/docker/image-toolchain/package.json"
 
 if ! jq -e '
   .dependencies.npm == "12.2.3" and
-  .dependencies.tar == "8.1.8" and
+  .dependencies.tar == "8.1.9" and
   .dependencies["@earendil-works/pi-coding-agent"] == "1.9.1" and
   .dependencies["@earendil-works/pi-server"] == "1.1.0" and
   .dependencies["brace-expansion-v1"] == "npm:brace-expansion@1.1.21" and
