@@ -93,10 +93,11 @@ export function findBrokenMarkdownLinks(markdown, sourceFile, repositoryRoot = p
 function slugHeading(heading) {
   const plainHeading = stripInlineHtmlTags(heading
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'));
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // Code spans are literal text: keep tag names in them without treating them as HTML.
+    .replace(/(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)/g, (_, _delimiter, code) => code.replace(/[<>]/g, '')));
 
   return plainHeading
-    .replace(/`([^`]*)`/g, '$1')
     .normalize('NFKD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()

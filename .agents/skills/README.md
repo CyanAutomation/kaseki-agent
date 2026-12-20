@@ -56,6 +56,7 @@ This directory contains specialized domain knowledge skills for kaseki-agent ope
 | --- | --- | --- |
 | **[fallow](fallow/SKILL.md)** | Codebase intelligence for JavaScript/TypeScript (dead code, duplication, complexity) | code health, unused code, circular dependencies, code duplication, complexity |
 | **[frontend-design](frontend-design/SKILL.md)** | Opt-in guidance for focused, accessible HTML prototypes and visual demos | HTML prototypes, mockups, interactive demos, design exploration |
+| **[modern-web-guidance](modern-web-guidance/SKILL.md)** | Google Chrome guidance for browser UI, accessibility, and compatibility | HTML, CSS, client-side JavaScript, browser UI |
 
 ---
 
@@ -216,10 +217,12 @@ activation: explicit               # Optional opt-in behavior
 
 ### External Skills
 
-Two skills are maintained as external or independently sourced integrations:
+Three skills are maintained as external or independently sourced integrations:
 
 - **fallow**: MIT-licensed tool by Bart Waardenburg (skill version v1.0.0; upstream source is recorded in `skills-lock.json`)
 - **frontend-design**: Explicitly activated prototype guidance. The repository version is self-contained and does not require the upstream skill's omitted assets or reference files.
+
+- **modern-web-guidance**: Browser UI guidance from Google Chrome; the source is recorded in `skills-lock.json`. Two bundled guides use GitHub-compatible anchors in place of upstream heading attributes.
 
 External skills are opt-in and should be loaded only when a user explicitly requests that
 domain. They are not part of the default Kaseki operations, troubleshooting, or deployment
@@ -295,9 +298,9 @@ grep -r "relatedSkills:" .agents/skills/*/SKILL.md
 
 | Metric | Value |
 | --- | --- |
-| **Total Skills** | 14 |
+| **Total Skills** | 15 |
 | **Internal Skills** | 12 |
-| **External Skills** | 2 (fallow, frontend-design) |
+| **External Skills** | 3 (fallow, frontend-design, modern-web-guidance) |
 
 ---
 

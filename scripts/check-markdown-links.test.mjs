@@ -217,6 +217,28 @@ test('ignores inline HTML tags when matching heading anchors', () => {
   }
 });
 
+test('preserves tag names in code spans but still ignores raw HTML tags', () => {
+  const repositoryRoot = mkdtempSync(path.join(os.tmpdir(), 'kaseki-markdown-anchors-'));
+  try {
+    const markdown = [
+      '## <span>Native</span> `<dialog>`',
+      '[valid](#native-dialog)',
+      '## Using the ``<title>`` and `<iframe>` elements',
+      '[valid](#using-the-title-and-iframe-elements)',
+      '[missing](#native)',
+    ].join('\n');
+
+    assert.deepEqual(findBrokenMarkdownLinks(markdown, 'README.md', repositoryRoot), [{
+      line: 5,
+      href: '#native',
+      resolvedPath: path.join(repositoryRoot, 'README.md'),
+      fragment: 'native',
+    }]);
+  } finally {
+    rmSync(repositoryRoot, { recursive: true, force: true });
+  }
+});
+
 test('finds npm run commands that are not package scripts and reports their source line', () => {
   const markdown = [
     'Run `npm run check` before submitting.',
