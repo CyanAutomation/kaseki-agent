@@ -1,4 +1,9 @@
 import { Router } from 'express';
+import {
+  renderAccessibleStatusRegion,
+  renderNativeModalDialog,
+  renderTextDisclosure,
+} from './kaseki-api-web-ui-components';
 
 const controllerPage = String.raw`<!doctype html>
 <html lang="en">
@@ -231,8 +236,6 @@ const controllerPage = String.raw`<!doctype html>
 
         /* Z-index scale */
         --z-dropdown: 100;
-        --z-modal-backdrop: 190;
-        --z-modal: 200;
         --z-tooltip: 300;
         --z-toast: 400;
 
@@ -359,7 +362,6 @@ const controllerPage = String.raw`<!doctype html>
         color: var(--color-focus-bright);
       }
       .status-indicator.running::after { content: 'Running'; }
-      .status-indicator.running::before { animation: pulse-indicator var(--animation-duration-pulse) var(--animation-easing-pulse) infinite; }
       .status-indicator.completed {
         background: var(--color-ok-overlay-15);
         color: var(--color-ok);
@@ -883,7 +885,6 @@ const controllerPage = String.raw`<!doctype html>
       .health-check-status.spinner::after {
         content: '⟳';
         display: inline-block;
-        animation: spin-icon var(--animation-duration-spin) var(--animation-easing-spin) infinite;
         color: var(--color-focus);
       }
       @keyframes spin-icon {
@@ -1004,34 +1005,22 @@ const controllerPage = String.raw`<!doctype html>
         button { font-size: var(--font-size-md); }
       }
       /* ===== MODAL STYLES ===== */
-      .modal-backdrop {
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: rgba(0, 0, 0, 0.5);
-        z-index: var(--z-modal-backdrop);
-        animation: fadeIn var(--transition-fast) var(--transition-easing);
-      }
-      .modal-backdrop[hidden] { display: none; }
       .modal {
-        position: fixed;
-        top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
+        margin: auto;
+        padding: 0;
         background: var(--color-surface);
         border: 1px solid var(--color-border-strong);
         border-radius: var(--radius-md);
         width: 90vw;
         max-width: 800px;
         max-height: 80vh;
+        color: var(--color-text);
+      }
+      .modal[open] {
         display: flex;
         flex-direction: column;
-        z-index: var(--z-modal);
-        animation: slideUp var(--transition-fast) var(--transition-easing);
       }
-      .modal[hidden] { display: none; }
+      .modal::backdrop { background: rgba(0, 0, 0, 0.5); }
       .modal-content {
         display: flex;
         flex-direction: column;
@@ -1257,7 +1246,6 @@ const controllerPage = String.raw`<!doctype html>
         box-shadow: var(--shadow-lg);
         font-size: var(--font-size-sm);
         white-space: nowrap;
-        animation: fadeInOut 2.6s ease-in-out forwards;
         pointer-events: auto;
       }
       .toast.success {
@@ -1281,9 +1269,14 @@ const controllerPage = String.raw`<!doctype html>
         90% { opacity: 1; transform: translateY(0); }
         100% { opacity: 0; transform: translateY(10px); }
       }
-      @keyframes slideUp {
-        from { transform: translate(-50%, -45%); opacity: 0; }
-        to { transform: translate(-50%, -50%); opacity: 1; }
+      @media (prefers-reduced-motion: no-preference) {
+        .status-indicator.running::before {
+          animation: pulse-indicator var(--animation-duration-pulse) var(--animation-easing-pulse) infinite;
+        }
+        .health-check-status.spinner::after {
+          animation: spin-icon var(--animation-duration-spin) var(--animation-easing-spin) infinite;
+        }
+        .toast { animation: fadeInOut 2.6s ease-in-out forwards; }
       }
       @media (max-width: 600px) {
         .modal {
@@ -1452,23 +1445,32 @@ const controllerPage = String.raw`<!doctype html>
           </div>
         </div>
         <div class="response-panel" data-state="empty">
-          <p class="response-meta" id="output-meta" aria-live="polite">Status: idle</p>
-          <div class="response-summary" id="response-summary" hidden aria-live="polite"></div>
-          <details id="raw-response">
-            <summary>Raw controller response</summary>
-            <pre class="response-log empty" id="output" aria-live="polite">No output yet. Run a health check or submit a task to see responses.</pre>
-          </details>
+          ${renderAccessibleStatusRegion({
+    id: 'output-meta',
+    className: 'response-meta',
+    initialText: 'Status: idle',
+  })}
+          <div class="response-summary" id="response-summary" hidden></div>
+          ${renderTextDisclosure({
+    id: 'raw-response',
+    className: 'raw-response',
+    summary: 'Raw controller response',
+    contentId: 'output',
+    contentClassName: 'response-log empty',
+    initialText: 'No output yet. Run a health check or submit a task to see responses.',
+  })}
         </div>
       </section>
     </main>
     <!-- Full Results Modal -->
-    <div class="modal-backdrop" id="modal-backdrop" hidden></div>
-    <div class="modal" id="full-results-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title-heading" hidden>
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3 class="modal-title" id="modal-title-heading">Full Results</h3>
-          <button class="button button-quiet modal-close" id="modal-close-btn" type="button" aria-label="Close">✕</button>
-        </div>
+    ${renderNativeModalDialog({
+    id: 'full-results-modal',
+    className: 'modal',
+    titleId: 'modal-title-heading',
+    title: 'Full Results',
+    closeButtonId: 'modal-close-btn',
+    closeLabel: 'Close',
+    bodyHtml: `
         <div class="modal-body">
           <div class="tabs-nav" role="tablist" aria-label="Run results">
             <button class="tab-btn active" id="modal-tab-status" data-tab="status" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="tab-status">Status</button>
@@ -1491,8 +1493,8 @@ const controllerPage = String.raw`<!doctype html>
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      `,
+  })}
     <script>
       const form = document.querySelector('#run-form');
       const directLocalSubmission = document.querySelector('#direct-local-submission');
@@ -1517,11 +1519,9 @@ const controllerPage = String.raw`<!doctype html>
       // Modal elements
       const fullResultsBtn = document.querySelector('#full-results-btn');
       const pullRequestLink = document.querySelector('#pull-request-link');
-      const modalBackdrop = document.querySelector('#modal-backdrop');
       const fullResultsModal = document.querySelector('#full-results-modal');
       const modalCloseBtn = document.querySelector('#modal-close-btn');
       const modalTitleEl = document.querySelector('#modal-title-heading');
-      let modalOpener = null;
       const tabButtons = document.querySelectorAll('.tab-btn');
       const modalTabsContainer = document.querySelector('.modal-tabs-container');
       
@@ -1785,7 +1785,8 @@ const controllerPage = String.raw`<!doctype html>
       }
 
       function setOutputMetadata(status, runId) {
-        outputMeta.textContent = 'Status: ' + status + (runId ? ' | Run ID: ' + runId : '');
+        const conciseStatus = 'Status: ' + status + (runId ? ' | Run ID: ' + runId : '');
+        if (outputMeta.textContent !== conciseStatus) outputMeta.textContent = conciseStatus;
         headerStatus.textContent = runId ? 'Run' : 'Controller';
         updateHeaderStatus(status);
       }
@@ -3471,18 +3472,39 @@ const controllerPage = String.raw`<!doctype html>
       });
 
       function closeModal() {
+        if (fullResultsModal.open) fullResultsModal.close();
+      }
+
+      fullResultsModal.addEventListener('close', () => {
         if (modalRefreshTimer) window.clearInterval(modalRefreshTimer);
         modalRefreshTimer = null;
-        fullResultsModal.hidden = true;
-        modalBackdrop.hidden = true;
         modalTabCache = {};
         modalTitleEl.textContent = 'Full Results';
-        document.querySelector('header').removeAttribute('inert');
-        document.querySelector('header').removeAttribute('aria-hidden');
-        document.querySelector('main').removeAttribute('inert');
-        document.querySelector('main').removeAttribute('aria-hidden');
-        if (modalOpener) { modalOpener.focus(); modalOpener = null; }
+      });
+
+      function isPointerOutsideDialog(event, dialog) {
+        const rect = dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom;
       }
+
+      function enableDialogLightDismiss(dialog) {
+        if ('closedBy' in HTMLDialogElement.prototype) return;
+        let pointerStartedOutside = false;
+        dialog.addEventListener('pointerdown', (event) => {
+          pointerStartedOutside = isPointerOutsideDialog(event, dialog);
+        });
+        dialog.addEventListener('pointerup', (event) => {
+          const shouldClose = pointerStartedOutside && isPointerOutsideDialog(event, dialog);
+          pointerStartedOutside = false;
+          if (shouldClose) dialog.close();
+        });
+        dialog.addEventListener('pointercancel', () => {
+          pointerStartedOutside = false;
+        });
+      }
+
+      enableDialogLightDismiss(fullResultsModal);
 
       window.__kasekiDispose = stopPageTimers;
       window.addEventListener('pagehide', stopPageTimers);
@@ -3506,21 +3528,14 @@ const controllerPage = String.raw`<!doctype html>
       }
 
       function openModal() {
-        modalOpener = document.activeElement;
         const runId = runIdInput.value.trim();
         modalTitleEl.textContent = runId ? 'Full Results — ' + runId : 'Full Results';
-        document.querySelector('header').setAttribute('inert', '');
-        document.querySelector('header').setAttribute('aria-hidden', 'true');
-        document.querySelector('main').setAttribute('inert', '');
-        document.querySelector('main').setAttribute('aria-hidden', 'true');
-        fullResultsModal.hidden = false;
-        modalBackdrop.hidden = false;
+        if (!fullResultsModal.open) fullResultsModal.showModal();
         setModalActiveTab('status');
-        modalCloseBtn.focus();
         loadModalTab('status');
         if (modalRefreshTimer) window.clearInterval(modalRefreshTimer);
         modalRefreshTimer = window.setInterval(() => {
-          if (fullResultsModal.hidden || activeModalTab === 'artifacts') return;
+          if (!fullResultsModal.open || activeModalTab === 'artifacts') return;
           loadModalTab(activeModalTab, { background: true });
         }, 5000);
       }
@@ -4104,15 +4119,6 @@ const controllerPage = String.raw`<!doctype html>
         closeModal();
       });
 
-      modalBackdrop.addEventListener('click', () => {
-        closeModal();
-      });
-
-      // Prevent closing modal when clicking inside it
-      fullResultsModal.addEventListener('click', (event) => {
-        event.stopPropagation();
-      });
-
       // Tab switching in modal
       tabButtons.forEach((button) => {
         button.addEventListener('click', (event) => {
@@ -4123,7 +4129,7 @@ const controllerPage = String.raw`<!doctype html>
         });
       });
 
-      // Keep both tab sets keyboard-operable and trap focus in the results dialog.
+      // Keep both tab sets keyboard-operable. The native modal dialog manages focus.
       document.addEventListener('keydown', (event) => {
         const eventTarget = event.target;
         const tabButton = eventTarget && eventTarget.closest
@@ -4145,30 +4151,6 @@ const controllerPage = String.raw`<!doctype html>
           }
         }
 
-        if (fullResultsModal.hidden) return;
-        if (event.key === 'Escape') {
-          closeModal();
-          return;
-        }
-        if (event.key !== 'Tab') return;
-
-        const focusable = [...fullResultsModal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-          .filter(element => element.tabIndex >= 0 && !element.closest('[hidden], [aria-hidden="true"], [inert]'));
-        if (focusable.length === 0) {
-          event.preventDefault();
-          modalCloseBtn.focus();
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const activeIndex = focusable.indexOf(document.activeElement);
-        if (event.shiftKey && activeIndex <= 0) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && (activeIndex === -1 || activeIndex === focusable.length - 1)) {
-          event.preventDefault();
-          first.focus();
-        }
       });
 
       document.querySelector('#refresh-runs').addEventListener('click', (event) => {
