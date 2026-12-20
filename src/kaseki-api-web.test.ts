@@ -1,5 +1,5 @@
 /** @jest-environment ./tests/support/web-console-jest-environment.cjs */
-/* global Document, HTMLTextAreaElement, HTMLSelectElement */
+/* global Document, HTMLDialogElement, HTMLTextAreaElement, HTMLSelectElement */
 // Contract: docs/API.md#trigger-a-run
 import type { JSDOM as JSDOMInstance } from 'jsdom';
 import { getWebConsoleResponse } from './kaseki-api-web';
@@ -70,6 +70,7 @@ function createTextResponse(payload: string, status = 200, contentType = 'text/p
 async function renderConsole(options: {
   storedToken?: string;
   storedRecentRepos?: string[];
+  closedByPropertyStub?: boolean;
   fetchHandler?: (path: string, init?: FetchInit) => MockResponse | Promise<MockResponse>;
 } = {}) {
   const { body } = await fetchConsole('/');
@@ -84,6 +85,25 @@ async function renderConsole(options: {
     virtualConsole: new VirtualConsole(),
     url: 'https://console.test/ui',
     beforeParse(window) {
+      const dialogInvokers = new WeakMap<HTMLDialogElement, HTMLElement | null>();
+      window.HTMLDialogElement.prototype.showModal = function showModalMock() {
+        dialogInvokers.set(this, this.ownerDocument.activeElement as HTMLElement | null);
+        this.setAttribute('open', '');
+        this.querySelector<HTMLElement>('[autofocus]')?.focus();
+      };
+      window.HTMLDialogElement.prototype.close = function closeMock() {
+        if (!this.open) return;
+        this.removeAttribute('open');
+        this.dispatchEvent(new window.Event('close'));
+        dialogInvokers.get(this)?.focus();
+        dialogInvokers.delete(this);
+      };
+      if (options.closedByPropertyStub) {
+        Object.defineProperty(window.HTMLDialogElement.prototype, 'closedBy', {
+          configurable: true,
+          get: () => 'any',
+        });
+      }
       if (options.storedToken) {
         window.sessionStorage.setItem('kasekiApiToken', options.storedToken);
       }
@@ -230,6 +250,10 @@ function expectHidden(document: Document, selector: string, expected: boolean): 
   expect(getElement(document, selector).hasAttribute('hidden')).toBe(expected);
 }
 
+function expectDialogOpen(document: Document, selector: string, expected: boolean): void {
+  expect(getElement<HTMLDialogElement>(document, selector).open).toBe(expected);
+}
+
 function clickSelector(document: Document, selector: string): void {
   click(getElement(document, selector));
 }
@@ -305,6 +329,15 @@ describe('kaseki API web console routes', () => {
     expectTextContains(document, '#copy-diagnostic-bundle-btn', 'Copy Debug Summary');
     expectText(document, '#raw-response summary', 'Raw controller response');
     expectHidden(document, '#response-summary', true);
+    expect(document.querySelectorAll('.response-panel [aria-live]')).toHaveLength(1);
+    expectAttribute(document, '#output-meta', 'role', 'status');
+    expectAttribute(document, '#output-meta', 'aria-live', 'polite');
+    expectAttribute(document, '#output-meta', 'aria-atomic', 'true');
+    expect(getElement(document, '#response-summary').hasAttribute('aria-live')).toBe(false);
+    expect(getElement(document, '#output').hasAttribute('aria-live')).toBe(false);
+    expect(getElement(document, '#full-results-modal').tagName).toBe('DIALOG');
+    expect(getElement(document, '#full-results-modal').hasAttribute('role')).toBe(false);
+    expect(getElement(document, '#full-results-modal').hasAttribute('aria-modal')).toBe(false);
     expect(body).toContain("['failed', 'cancelled', 'canceled', 'timed_out']");
     expect(body).toContain("loadModalTab('events', { background: true })");
     expectAttribute(document, '#submit-tab', 'aria-hidden', 'true');
@@ -328,6 +361,17 @@ describe('kaseki API web console routes', () => {
     expect(getElement(document, '#header-api-token').classList.contains('form-control')).toBe(true);
     expect(getElement(document, '#repo-url').classList.contains('form-control')).toBe(true);
     expect(getElement(document, '#task-state').getAttribute('role')).toBe('status');
+  });
+
+  test('opts result-related motion into the no-preference media query', async () => {
+    const { body } = await fetchConsole('/');
+    const document = new JSDOM(body).window.document;
+    const styles = getElement(document, 'style').textContent || '';
+
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)/);
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*?\.status-indicator\.running::before\s*\{\s*animation:/);
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*?\.health-check-status\.spinner::after\s*\{\s*animation:/);
+    expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*?\.toast\s*\{\s*animation:/);
   });
 });
 
@@ -914,7 +958,7 @@ describe('kaseki API web console behavior', () => {
     clickSelector(document, '.tab-btn[data-tab="artifacts"]');
     await waitFor(document, () => expect(document.querySelectorAll('#artifacts-output .artifact-item')).toHaveLength(1));
 
-    expectHidden(document, '#full-results-modal', false);
+    expectDialogOpen(document, '#full-results-modal', true);
     expectText(document, '#modal-title-heading', 'Full Results — kaseki-301');
     expectAttribute(document, '.modal-body [role="tablist"]', 'aria-label', 'Run results');
     expectAttribute(document, '#modal-tab-artifacts', 'role', 'tab');
@@ -971,7 +1015,7 @@ describe('kaseki API web console behavior', () => {
     expectTextNotContains(document, '#artifacts-output', 'Could not reach the controller');
   });
 
-  test('keeps focus inside the results dialog and supports keyboard tab navigation', async () => {
+  test('opens the native results dialog with initial focus and standard dismissal', async () => {
     const { dom, document } = await renderConsole({
       storedToken: 'token12345',
       fetchHandler: routeResponses({
@@ -979,20 +1023,21 @@ describe('kaseki API web console behavior', () => {
       }),
     });
 
+    const fullResultsButton = getElement<HTMLButtonElement>(document, '#full-results-btn');
+    getElement(document, '#run-links').removeAttribute('hidden');
+    fullResultsButton.focus();
+    expect(document.activeElement).toBe(fullResultsButton);
     openFullResults(document, 'kaseki-301');
-    await waitFor(document, () => expectHidden(document, '#full-results-modal', false));
-    expect(document.querySelector('header')?.hasAttribute('inert')).toBe(true);
-    expect(document.querySelector('main')?.hasAttribute('inert')).toBe(true);
-    expectAttribute(document, 'header', 'aria-hidden', 'true');
-    expectAttribute(document, 'main', 'aria-hidden', 'true');
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
+    const dialog = getElement<HTMLDialogElement>(document, '#full-results-modal');
+    expectAttribute(document, '#full-results-modal', 'aria-labelledby', 'modal-title-heading');
+    expect(dialog.hasAttribute('closedby')).toBe(true);
+    expect(document.querySelector('header')?.hasAttribute('inert')).toBe(false);
+    expect(document.querySelector('main')?.hasAttribute('inert')).toBe(false);
 
     const closeButton = getElement<HTMLButtonElement>(document, '#modal-close-btn');
     const statusTab = getElement<HTMLButtonElement>(document, '#modal-tab-status');
-    closeButton.focus();
-    const shiftTab = new dom.window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
-    closeButton.dispatchEvent(shiftTab);
-    expect(shiftTab.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(statusTab);
+    expect(document.activeElement).toBe(closeButton);
 
     const nextTab = new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
     statusTab.dispatchEvent(nextTab);
@@ -1002,16 +1047,35 @@ describe('kaseki API web console behavior', () => {
     expectAttribute(document, '#modal-tab-events', 'tabindex', '0');
     expectAttribute(document, '#modal-tab-status', 'tabindex', '-1');
 
-    const tabOut = new dom.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
-    document.activeElement?.dispatchEvent(tabOut);
-    expect(tabOut.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(closeButton);
-
     click(closeButton);
-    expect(document.querySelector('header')?.hasAttribute('inert')).toBe(false);
-    expect(document.querySelector('main')?.hasAttribute('inert')).toBe(false);
-    expect(document.querySelector('header')?.hasAttribute('aria-hidden')).toBe(false);
-    expect(document.querySelector('main')?.hasAttribute('aria-hidden')).toBe(false);
+    expectDialogOpen(document, '#full-results-modal', false);
+    expect(document.activeElement).toBe(fullResultsButton);
+
+    fullResultsButton.focus();
+    openFullResults(document, 'kaseki-301');
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
+    const cancelEvent = new dom.window.Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancelEvent);
+    expect(cancelEvent.defaultPrevented).toBe(false);
+    // JSDOM does not perform the user agent's default close after a cancel event.
+    if (!cancelEvent.defaultPrevented) dialog.close();
+    expectDialogOpen(document, '#full-results-modal', false);
+    expect(document.activeElement).toBe(fullResultsButton);
+  });
+
+  test('keeps light-dismiss fallback when closedBy exists without requestClose support', async () => {
+    const { dom, document } = await renderConsole({ closedByPropertyStub: true });
+    const dialog = getElement<HTMLDialogElement>(document, '#full-results-modal');
+
+    expect('closedBy' in dialog).toBe(true);
+    expect(typeof (dialog as HTMLDialogElement & { requestClose?: unknown }).requestClose).toBe('undefined');
+    openFullResults(document, 'kaseki-301');
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
+
+    dialog.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+    dialog.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
+
+    expectDialogOpen(document, '#full-results-modal', false);
   });
 
   test('supports arrow key navigation across the remaining console tabs', async () => {
@@ -1220,10 +1284,20 @@ describe('kaseki API web console behavior', () => {
       fetchHandler: (path, init) => {
         if (path === '/api/v1/validate') return createJsonResponse({ isValid: true, checks: [] });
         if (path === '/api/v1/runs' && init?.method === 'POST') {
-          return createJsonResponse({ id: 'kaseki-981', status: 'queued' }, 202);
+          return createJsonResponse({
+            id: 'kaseki-981',
+            status: 'queued',
+            diagnosticSummary: { primaryReason: 'Mock run detail remains available for inspection.' },
+            debugPayload: { marker: 'mock-raw-json-inspection-marker' },
+          }, 202);
         }
         if (path === '/api/v1/runs/kaseki-981/status') {
-          return createJsonResponse({ id: 'kaseki-981', status: 'completed', taskProgressPercent: 100 });
+          return createJsonResponse({
+            id: 'kaseki-981',
+            status: 'completed',
+            taskProgressPercent: 100,
+            diagnosticSummary: { primaryReason: 'Mock run detail remains available for inspection.' },
+          });
         }
         if (path === '/api/v1/runs/kaseki-981/artifacts') return createJsonResponse({ artifacts: [], recommended: [] });
         return createJsonResponse({ runs: [] });
@@ -1238,6 +1312,10 @@ describe('kaseki API web console behavior', () => {
 
     await waitFor(document, () => expectTextContains(document, '[data-summary="run"]', 'completed'));
     expectText(document, '#output-meta', 'Status: completed | Run ID: kaseki-981');
+    expect(document.querySelectorAll('.response-panel [aria-live]')).toHaveLength(1);
+    expectTextContains(document, '#response-summary', 'Mock run detail remains available for inspection.');
+    expectTextContains(document, '#output', 'mock-raw-json-inspection-marker');
+    expect(getElement(document, '#output').hasAttribute('aria-live')).toBe(false);
     expect(getElement(document, '#header-status').classList.contains('completed')).toBe(true);
     expectText(document, '#header-status', 'Run');
     expectText(document, '#task-state', 'Run submitted.');
@@ -1260,7 +1338,7 @@ describe('kaseki API web console behavior', () => {
     if (!runIdInput) throw new Error('Expected #run-id to exist');
     runIdInput.value = 'kaseki-302';
     click(document.querySelector('#full-results-btn'));
-    await waitFor(document, () => expect(document.querySelector('#full-results-modal')?.hasAttribute('hidden')).toBe(false));
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
 
     click(document.querySelector('.tab-btn[data-tab="stdout"]'));
     await waitFor(document, () => expect(document.querySelector('#stdout-output')?.textContent).toBe('line one\nline two\n'));
@@ -1333,7 +1411,7 @@ describe('kaseki API web console behavior', () => {
     const runIdInput = getElement<HTMLInputElement>(document, '#run-id');
     runIdInput.value = 'kaseki-305';
     clickSelector(document, '#full-results-btn');
-    await waitFor(document, () => expect(document.querySelector('#full-results-modal')?.hasAttribute('hidden')).toBe(false));
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
     clickSelector(document, '.tab-btn[data-tab="events"]');
     await waitFor(document, () => expectTextContains(document, '#events-output', 'Goal Check — started'));
     expectTextContains(document, '#events-output', '2026-09-03 17:20:52Z');
@@ -1360,7 +1438,7 @@ describe('kaseki API web console behavior', () => {
     if (!runIdInput) throw new Error('Expected #run-id to exist');
     runIdInput.value = 'kaseki-303';
     click(document.querySelector('#full-results-btn'));
-    await waitFor(document, () => expect(document.querySelector('#full-results-modal')?.hasAttribute('hidden')).toBe(false));
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
 
     click(document.querySelector('.tab-btn[data-tab="stdout"]'));
     await waitFor(document, () => expect(document.querySelector('#stdout-output')?.textContent).toContain('structured agent output'));
@@ -1439,7 +1517,7 @@ describe('kaseki API web console behavior', () => {
     expectTextContains(document, '#response-summary', 'Startup diagnostics');
 
     openFullResults(document, 'kaseki-303');
-    await waitFor(document, () => expectHidden(document, '#full-results-modal', false));
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
     clickSelector(document, '.tab-btn[data-tab="artifacts"]');
     await waitFor(document, () => expectTextContains(document, '#artifacts-output', 'failure.json'));
     expectTextNotContains(document, '#artifacts-output', 'pending-summary.md');
