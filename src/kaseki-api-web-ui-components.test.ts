@@ -2,6 +2,7 @@ import {
   renderAccessibleStatusRegion,
   renderNativeModalDialog,
   renderTextDisclosure,
+  trustedHtml,
 } from './kaseki-api-web-ui-components';
 
 describe('web console UI components', () => {
@@ -32,7 +33,7 @@ describe('web console UI components', () => {
       title: 'Full Results',
       closeButtonId: 'modal-close-btn',
       closeLabel: 'Close',
-      bodyHtml: '<div class="modal-body">Run details</div>',
+      trustedBodyHtml: trustedHtml`<div class="modal-body">Run details</div>`,
     });
 
     expect(dialog).toContain('<dialog class="modal" id="full-results-modal" aria-labelledby="modal-title-heading" closedby="any">');
@@ -41,5 +42,21 @@ describe('web console UI components', () => {
     expect(dialog).toContain('<div class="modal-body">Run details</div>');
     expect(dialog).not.toContain('role="dialog"');
     expect(dialog).not.toContain('aria-modal');
+  });
+
+  test('escapes interpolated user text in trusted dialog body markup', () => {
+    const userText = '<img src=x onerror=alert(1)>';
+    const dialog = renderNativeModalDialog({
+      id: 'full-results-modal',
+      className: 'modal',
+      titleId: 'modal-title-heading',
+      title: 'Full Results',
+      closeButtonId: 'modal-close-btn',
+      closeLabel: 'Close',
+      trustedBodyHtml: trustedHtml`<div class="modal-body">${userText}</div>`,
+    });
+
+    expect(dialog).toContain('<div class="modal-body">&lt;img src=x onerror=alert(1)&gt;</div>');
+    expect(dialog).not.toContain(userText);
   });
 });

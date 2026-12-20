@@ -3,6 +3,7 @@ import {
   renderAccessibleStatusRegion,
   renderNativeModalDialog,
   renderTextDisclosure,
+  trustedHtml,
 } from './kaseki-api-web-ui-components';
 
 const controllerPage = String.raw`<!doctype html>
@@ -1470,7 +1471,7 @@ const controllerPage = String.raw`<!doctype html>
     title: 'Full Results',
     closeButtonId: 'modal-close-btn',
     closeLabel: 'Close',
-    bodyHtml: `
+    trustedBodyHtml: trustedHtml`
         <div class="modal-body">
           <div class="tabs-nav" role="tablist" aria-label="Run results">
             <button class="tab-btn active" id="modal-tab-status" data-tab="status" type="button" role="tab" tabindex="0" aria-selected="true" aria-controls="tab-status">Status</button>
@@ -3489,7 +3490,7 @@ const controllerPage = String.raw`<!doctype html>
       }
 
       function enableDialogLightDismiss(dialog) {
-        if ('closedBy' in HTMLDialogElement.prototype) return;
+        if (typeof HTMLDialogElement.prototype.requestClose === 'function') return;
         let pointerStartedOutside = false;
         dialog.addEventListener('pointerdown', (event) => {
           pointerStartedOutside = isPointerOutsideDialog(event, dialog);

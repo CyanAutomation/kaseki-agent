@@ -11,6 +11,23 @@ function escapeHtml(value: string): string {
   });
 }
 
+declare const trustedHtmlBrand: unique symbol;
+
+/** HTML authored in a static template; any interpolated values are escaped. */
+export type TrustedHtml = string & { readonly [trustedHtmlBrand]: true };
+
+export function trustedHtml(
+  strings: TemplateStringsArray,
+  ...values: readonly (string | number | boolean | null | undefined)[]
+): TrustedHtml {
+  let result = '';
+  for (let index = 0; index < strings.length; index += 1) {
+    result += strings[index];
+    if (index < values.length) result += escapeHtml(String(values[index]));
+  }
+  return result as TrustedHtml;
+}
+
 export interface AccessibleStatusRegionOptions {
   id: string;
   className: string;
@@ -43,13 +60,13 @@ export interface NativeModalDialogOptions {
   title: string;
   closeButtonId: string;
   closeLabel: string;
-  bodyHtml: string;
+  trustedBodyHtml: TrustedHtml;
 }
 
 /**
- * Renders a native modal shell. `bodyHtml` must be trusted static markup; render
- * all request or artifact data with DOM text APIs after the dialog is opened.
+ * Renders a native modal shell. The body must come from `trustedHtml`, which
+ * escapes interpolations so request or artifact data cannot become markup.
  */
 export function renderNativeModalDialog(options: NativeModalDialogOptions): string {
-  return `<dialog class="${escapeHtml(options.className)}" id="${escapeHtml(options.id)}" aria-labelledby="${escapeHtml(options.titleId)}" closedby="any"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="${escapeHtml(options.titleId)}">${escapeHtml(options.title)}</h2><button class="button button-quiet modal-close" id="${escapeHtml(options.closeButtonId)}" type="button" aria-label="${escapeHtml(options.closeLabel)}" autofocus>✕</button></div>${options.bodyHtml}</div></dialog>`;
+  return `<dialog class="${escapeHtml(options.className)}" id="${escapeHtml(options.id)}" aria-labelledby="${escapeHtml(options.titleId)}" closedby="any"><div class="modal-content"><div class="modal-header"><h2 class="modal-title" id="${escapeHtml(options.titleId)}">${escapeHtml(options.title)}</h2><button class="button button-quiet modal-close" id="${escapeHtml(options.closeButtonId)}" type="button" aria-label="${escapeHtml(options.closeLabel)}" autofocus>✕</button></div>${options.trustedBodyHtml}</div></dialog>`;
 }

@@ -70,6 +70,7 @@ function createTextResponse(payload: string, status = 200, contentType = 'text/p
 async function renderConsole(options: {
   storedToken?: string;
   storedRecentRepos?: string[];
+  closedByPropertyStub?: boolean;
   fetchHandler?: (path: string, init?: FetchInit) => MockResponse | Promise<MockResponse>;
 } = {}) {
   const { body } = await fetchConsole('/');
@@ -97,6 +98,12 @@ async function renderConsole(options: {
         dialogInvokers.get(this)?.focus();
         dialogInvokers.delete(this);
       };
+      if (options.closedByPropertyStub) {
+        Object.defineProperty(window.HTMLDialogElement.prototype, 'closedBy', {
+          configurable: true,
+          get: () => 'any',
+        });
+      }
       if (options.storedToken) {
         window.sessionStorage.setItem('kasekiApiToken', options.storedToken);
       }
@@ -1054,6 +1061,21 @@ describe('kaseki API web console behavior', () => {
     if (!cancelEvent.defaultPrevented) dialog.close();
     expectDialogOpen(document, '#full-results-modal', false);
     expect(document.activeElement).toBe(fullResultsButton);
+  });
+
+  test('keeps light-dismiss fallback when closedBy exists without requestClose support', async () => {
+    const { dom, document } = await renderConsole({ closedByPropertyStub: true });
+    const dialog = getElement<HTMLDialogElement>(document, '#full-results-modal');
+
+    expect('closedBy' in dialog).toBe(true);
+    expect(typeof (dialog as HTMLDialogElement & { requestClose?: unknown }).requestClose).toBe('undefined');
+    openFullResults(document, 'kaseki-301');
+    await waitFor(document, () => expectDialogOpen(document, '#full-results-modal', true));
+
+    dialog.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+    dialog.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
+
+    expectDialogOpen(document, '#full-results-modal', false);
   });
 
   test('supports arrow key navigation across the remaining console tabs', async () => {
