@@ -133,7 +133,8 @@ RUN --mount=type=secret,id=proxy_ca,required=false \
     && node /app/scripts/verify-image-dependency-versions.mjs /usr/local/lib/node_modules /app/node_modules \
     && bash /app/scripts/smoke-image-npm-tar.sh /usr/local/lib/node_modules/npm/bin/npm-cli.js \
     && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/npm/bin/npm-cli.js \
-    && bash /app/scripts/smoke-image-npm-tar.sh /app/node_modules/semantic-release/node_modules/npm/bin/npm-cli.js \
+    && release_npm_cli="$(node -p 'const { createRequire } = require("node:module"); const { dirname, join } = require("node:path"); const plugin = createRequire("/app/node_modules/semantic-release/package.json").resolve("@semantic-release/npm"); join(dirname(createRequire(plugin).resolve("npm/package.json")), "bin/npm-cli.js")')" \
+    && bash /app/scripts/smoke-image-npm-tar.sh "$release_npm_cli" \
     && rm /app/scripts/patch-image-dependency-bundles.mjs /app/scripts/verify-image-dependency-versions.mjs /app/scripts/port-npm-tar-v8.mjs
 RUN test -f /app/dist/kaseki-api-service.js \
     && test -f /app/dist/run-scorecard.js \
