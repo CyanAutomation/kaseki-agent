@@ -41,6 +41,14 @@ npm run test:markdown-links
 npm run test:workflows
 ```
 
+Before committing TypeScript changes, stage the intended change and run the existing lockfile-installed Fallow executable:
+
+```bash
+./node_modules/.bin/fallow audit --staged --gate new-only --production-health --max-crap 30 --fail-on-issues
+```
+
+Fix or explain new findings; report the exit status and any limitations. Inherited findings are context, and exit 2 is an audit execution error, not a pass. The advisory PR job invokes the existing `npm run health:changed` wrapper with the actual PR merge base. Existing health reporting, required checks, security tests and release validation remain unchanged.
+
 ## Documentation
 
 - Keep product setup and operation guidance in `docs/` and link it from
