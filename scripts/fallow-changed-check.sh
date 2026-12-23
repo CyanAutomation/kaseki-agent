@@ -25,7 +25,7 @@ if [[ "${CI:-}" == "true" ]]; then
     --production-health \
     --max-crap 30 \
     --fail-on-issues \
-    --format human \
+    --format "${FALLOW_AUDIT_FORMAT:-human}" \
     --explain \
     "${coverage_args[@]}"
 fi

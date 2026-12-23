@@ -49,6 +49,18 @@ Before committing TypeScript changes, stage the intended change and run the exis
 
 Fix or explain new findings; report the exit status and any limitations. Inherited findings are context, and exit 2 is an audit execution error, not a pass. The advisory PR job invokes the existing `npm run health:changed` wrapper with the actual PR merge base. Existing health reporting, required checks, security tests and release validation remain unchanged.
 
+
+Before pushing or declaring the PR ready, also audit the full proposed PR delta (including previously committed changes), using the same installed tool and scope. Set `TARGET_BRANCH` to the actual PR target branch before running the commands (for example, `main`). Refresh the target branch and obtain its merge base with your branch; from the repository root run:
+
+```sh
+: "${TARGET_BRANCH:?Set TARGET_BRANCH to the actual PR target branch}" &&
+  git fetch --no-tags origin "refs/heads/$TARGET_BRANCH" &&
+  base=$(git merge-base HEAD FETCH_HEAD) &&
+  ./node_modules/.bin/fallow audit --base "$base" --gate new-only --production-health --max-crap 30 --fail-on-issues
+```
+
+Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI reporting is advisory; its green job status alone is not proof of a clean audit.
+
 ## Documentation
 
 - Keep product setup and operation guidance in `docs/` and link it from
