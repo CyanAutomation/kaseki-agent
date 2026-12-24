@@ -19,7 +19,7 @@ if [[ -f coverage/coverage-final.json ]]; then
 fi
 
 if [[ "${CI:-}" == "true" ]]; then
-  exec npx -y fallow audit \
+  exec ./node_modules/.bin/fallow audit \
     --base "$base" \
     --gate new-only \
     --production-health \
@@ -31,8 +31,8 @@ if [[ "${CI:-}" == "true" ]]; then
 fi
 
 # Local clones may not permit Fallow's temporary comparison worktree. Keep
-# local use useful and advisory while CI performs the blocking new-only audit.
-exec npx -y fallow health \
+# local use useful and advisory while CI validates the new-only audit execution and reports findings.
+exec ./node_modules/.bin/fallow health \
   --changed-since "$base" \
   --production \
   --max-crap 30 \

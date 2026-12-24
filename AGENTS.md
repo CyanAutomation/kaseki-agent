@@ -59,7 +59,7 @@ Before pushing or declaring the PR ready, also audit the full proposed PR delta 
   ./node_modules/.bin/fallow audit --base "$base" --gate new-only --production-health --max-crap 30 --fail-on-issues
 ```
 
-Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI reporting is advisory; its green job status alone is not proof of a clean audit.
+Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI validates audit execution and retains a validated, bounded structured audit summary JSON in the PR workflow artifact for seven days. Valid findings remain advisory; a green job alone does not prove a clean audit. Review the bounded introduced/worsened preview plus the JSON, and fix or explain the actionable findings in the PR. Failures to install, resolve the comparison, run the audit or retain its report are unverified, not a pass.
 
 ## Documentation
 
