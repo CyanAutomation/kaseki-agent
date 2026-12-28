@@ -7,7 +7,7 @@ Complete command and flag specifications for all fallow CLI commands.
 ## Table of Contents
 
 - [`dead-code`: Dead Code Analysis](#dead-code-dead-code-analysis)
-- [`dupes`: Duplication Detection](#dupes-duplication-detection)
+- [`duplication`: Duplication Detection](#duplication-duplication-detection)
 - [`fix`: Auto-Remove Unused Code](#fix-auto-remove-unused-code)
 - [`list`: Project Introspection](#list-project-introspection)
 - [`init`: Config Generation](#init-config-generation)
@@ -45,7 +45,7 @@ Analyzes the project for unused files, exports, dependencies, types, members, an
 | `--production` | bool | `false` | Exclude test/dev files, only start/build scripts (applies to every analysis) |
 | `--production-dead-code` | bool | `false` | Per-analysis production mode for dead-code. Bare combined runs and `fallow audit` only. |
 | `--production-health` | bool | `false` | Per-analysis production mode for health. Bare combined runs and `fallow audit` only. |
-| `--production-dupes` | bool | `false` | Per-analysis production mode for duplication. Bare combined runs and `fallow audit` only. |
+| `--production-duplication` | bool | `false` | Per-analysis production mode for duplication. Bare combined runs and `fallow audit` only. |
 | `--baseline` | path | — | Compare against a saved baseline |
 | `--save-baseline` | path | — | Save current results as a baseline |
 | `--workspace` | string | — | Scope to one or more workspaces. Comma-separated values, globs (`apps/*`, `@scope/*`), and `!`-prefixed negation (`!apps/legacy`) supported. Matched against package name AND workspace path relative to repo root. |
@@ -91,7 +91,7 @@ fallow dead-code --format json --quiet
 fallow dead-code --format json --quiet --unused-exports
 
 # PR check: only changed files
-fallow dead-code --format json --quiet --changed-since main --fail-on-issues
+fallow dead-code --format json --quiet --changed-since main --fail-on-findings
 
 # CI mode with SARIF upload
 fallow dead-code --ci
@@ -119,7 +119,7 @@ fallow dead-code --format json --quiet --trace src/utils.ts:myFunction
 
 # Incremental adoption with baseline
 fallow dead-code --format json --quiet --save-baseline fallow-baselines/dead-code.json
-fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-issues
+fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-findings
 
 # Regression detection: save baseline on main, compare on PRs
 fallow dead-code --format json --quiet --save-regression-baseline
@@ -134,11 +134,11 @@ fallow dead-code --format json --quiet --include-entry-exports
 
 ---
 
-## `dupes`: Duplication Detection
+## `duplication`: Duplication Detection
 
 Finds code duplication and clones across the project.
 
-By default, `fallow dupes` skips generated framework output matching `**/.next/**`, `**/.nuxt/**`, `**/.svelte-kit/**`, `**/.turbo/**`, `**/.parcel-cache/**`, `**/.vite/**`, `**/.cache/**`, `**/out/**`, and `**/storybook-static/**`. These defaults merge with `duplicates.ignore`. Set `duplicates.ignoreDefaults = false` to opt out and use only your configured ignore list. If the reported duplication percentage drops after upgrading, this generated-output filtering is the expected reason.
+By default, `fallow duplication` skips generated framework output matching `**/.next/**`, `**/.nuxt/**`, `**/.svelte-kit/**`, `**/.turbo/**`, `**/.parcel-cache/**`, `**/.vite/**`, `**/.cache/**`, `**/out/**`, and `**/storybook-static/**`. These defaults merge with `duplication.ignore`. Set `duplication.ignoreDefaults = false` to opt out and use only your configured ignore list. If the reported duplication percentage drops after upgrading, this generated-output filtering is the expected reason.
 
 ### Flags
 
@@ -177,26 +177,26 @@ By default, `fallow dupes` skips generated framework output matching `**/.next/*
 
 ```bash
 # Default duplication scan
-fallow dupes --format json --quiet
+fallow duplication --format json --quiet
 
 # Semantic mode (detects renames)
-fallow dupes --format json --quiet --mode semantic
+fallow duplication --format json --quiet --mode semantic
 
 # Cross-directory only, fail at 5%
-fallow dupes --format json --quiet --skip-local --threshold 5
+fallow duplication --format json --quiet --skip-local --threshold 5
 
 # Trace clones at a specific location
-fallow dupes --format json --quiet --trace src/utils.ts:42
+fallow duplication --format json --quiet --trace src/utils.ts:42
 
 # Deep-dive a clone group by its dup:<id> fingerprint (from the listing or JSON)
-fallow dupes --format json --quiet --trace dup:7f3a2c1e
+fallow duplication --format json --quiet --trace dup:7f3a2c1e
 
 # Only check duplication in changed files
-fallow dupes --format json --quiet --changed-since main
+fallow duplication --format json --quiet --changed-since main
 
 # Incremental CI
-fallow dupes --format json --quiet --save-baseline fallow-baselines/dupes.json
-fallow dupes --format json --quiet --baseline fallow-baselines/dupes.json --threshold 5
+fallow duplication --format json --quiet --save-baseline fallow-baselines/duplication.json
+fallow duplication --format json --quiet --baseline fallow-baselines/duplication.json --threshold 5
 ```
 
 ---
@@ -286,7 +286,7 @@ fallow list --workspaces --format json --quiet
 fallow workspaces --format json --quiet  # alias of `fallow list --workspaces`
 ```
 
-The `--workspaces` JSON output carries `workspaces[]` (name, project-root-relative path, `is_internal_dependency` bool) plus `workspace_diagnostics[]`. Each diagnostic has a `kind` discriminator (`undeclared-workspace`, `malformed-package-json`, `glob-matched-no-package-json`, `malformed-tsconfig`, `tsconfig-reference-dir-missing`) with a typed payload (`error`, `pattern`, or none). The same `workspace_diagnostics[]` array is also surfaced on `fallow check --format json`, `fallow dupes --format json`, and `fallow health --format json` envelopes (omitted when empty). A malformed ROOT `package.json` exits 2 at config load; everything else warns and continues.
+The `--workspaces` JSON output carries `workspaces[]` (name, project-root-relative path, `is_internal_dependency` bool) plus `workspace_diagnostics[]`. Each diagnostic has a `kind` discriminator (`undeclared-workspace`, `malformed-package-json`, `glob-matched-no-package-json`, `malformed-tsconfig`, `tsconfig-reference-dir-missing`) with a typed payload (`error`, `pattern`, or none). The same `workspace_diagnostics[]` array is also surfaced on `fallow check --format json`, `fallow duplication --format json`, and `fallow health --format json` envelopes (omitted when empty). A malformed ROOT `package.json` exits 2 at config load; everything else warns and continues.
 
 The `--boundaries` JSON output carries `boundaries.logical_groups[]` alongside the existing `zones[]` / `rules[]` arrays. Each logical-group entry surfaces a user-authored `autoDiscover` parent zone (which expansion otherwise flattens into per-child zones like `features/auth` / `features/billing`): `name`, `children`, `auto_discover` (verbatim user strings), `status` (`ok` / `empty` / `invalid_path`), `source_zone_index`, summed `file_count`, optional `authored_rule` (the pre-expansion `{ allow, allowTypeOnly }` keyed on the parent), optional `fallback_zone` cross-reference when the parent also kept its own `patterns` (Bulletproof case), optional `merged_from` (parent zone indices when the user declared the same parent name twice; surfaces the duplicate in JSON instead of only in `tracing::warn!`), optional `original_zone_root` (echo of the parent's `root` subtree scope for monorepo patchers), and optional `child_source_indices` (parallel to `children`, attributing each child to a specific `auto_discover` entry when multiple paths were authored). The full shape is documented in `docs/output-schema.json` under `ListBoundariesOutput`.
 
@@ -797,15 +797,15 @@ Audits changed files for dead code, complexity, and duplication. Returns a verdi
 | `--production` | bool | false | Exclude test/story/dev files (applies to dead-code, health, and dupes) |
 | `--production-dead-code` | bool | false | Per-analysis production mode for the dead-code sub-analysis only |
 | `--production-health` | bool | false | Per-analysis production mode for the health sub-analysis only |
-| `--production-dupes` | bool | false | Per-analysis production mode for the duplication sub-analysis only |
+| `--production-duplication` | bool | false | Per-analysis production mode for the duplication sub-analysis only |
 | `-w, --workspace` | string | — | Scope to one or more workspaces. Comma-separated, globs, `!` negation. |
 | `--explain` | bool | false | JSON: include metric definitions in `_meta`. Human: print a `Description:` line under each section header. |
-| `--ci` | bool | false | Equivalent to `--format sarif --fail-on-issues --quiet` |
-| `--fail-on-issues` | bool | false | Exit with code 1 if issues are found |
+| `--ci` | bool | false | Equivalent to `--format sarif --fail-on-findings --quiet` |
+| `--fail-on-findings` | bool | false | Exit with code 1 if issues are found |
 | `--sarif-file` | path | — | Write SARIF output to a file alongside primary format |
 | `--dead-code-baseline` | path | — | Baseline file (produced by `fallow dead-code --save-baseline`). Pre-existing dead-code issues are excluded from the verdict. |
 | `--health-baseline` | path | — | Baseline file (produced by `fallow health --save-baseline`). Pre-existing complexity findings are excluded from the verdict. |
-| `--dupes-baseline` | path | — | Baseline file (produced by `fallow dupes --save-baseline`). Pre-existing clone groups are excluded from the verdict. |
+| `--duplication-baseline` | path | — | Baseline file (produced by `fallow duplication --save-baseline`). Pre-existing clone groups are excluded from the verdict. |
 | `--max-crap` | number | `30.0` | Forwarded to the health sub-analysis. Functions meeting or exceeding this CRAP score cause audit to fail. Same formula as `health --max-crap`. Pair with coverage data for accurate per-function CRAP. |
 | `--coverage` | path | none | Path to Istanbul-format coverage data (`coverage-final.json`) for accurate per-function CRAP scores in the health sub-analysis. Same format and semantics as `health --coverage`. Also configurable via `FALLOW_COVERAGE`. Relative paths resolve against `--root`. |
 | `--coverage-root` | path | none | Absolute prefix to strip from file paths in coverage data before prepending the project root. Use when coverage was generated under a different checkout root in CI / Docker (e.g., `/home/runner/work/myapp` on GitHub Actions). |
@@ -864,7 +864,7 @@ fallow audit --ci
 fallow audit \
   --dead-code-baseline fallow-baselines/dead-code.json \
   --health-baseline    fallow-baselines/health.json \
-  --dupes-baseline     fallow-baselines/dupes.json
+  --duplication-baseline     fallow-baselines/duplication.json
 # Or set these under `audit.*Baseline` in .fallowrc.json so `fallow audit` picks them up with no flags.
 # The global --baseline / --save-baseline flags are REJECTED on audit (exit 2) because each sub-analysis uses a different baseline format.
 ```
@@ -986,8 +986,8 @@ Build-config and test files are excluded from candidate generation. Both rule fa
 | `--format` | `human\|json\|sarif` | `human` | Output format |
 | `--quiet` | bool | `false` | Suppress progress output |
 | `--summary` | bool | `false` | Show a compact human summary |
-| `--ci` | bool | `false` | Equivalent to `--format sarif --fail-on-issues --quiet` |
-| `--fail-on-issues` | bool | `false` | Exit 1 when candidates are found |
+| `--ci` | bool | `false` | Equivalent to `--format sarif --fail-on-findings --quiet` |
+| `--fail-on-findings` | bool | `false` | Exit 1 when candidates are found |
 | `--sarif-file` | path | none | Write SARIF in addition to the primary output |
 | `--changed-since` | git ref | none | Scope to candidates whose client anchor or trace hops touch changed files |
 | `--diff-file` | path | none | Scope candidates to added hunks on the client anchor or import trace. Secret-source hops use file-level retention because member-access spans are not yet stored. Use `-` for stdin |
@@ -1358,16 +1358,16 @@ Available on all commands:
 | `--regression-baseline` | path | Path to regression baseline file (default: `.fallow/regression-baseline.json`) |
 | `--save-regression-baseline` | path | Save current issue counts as a regression baseline |
 | `--production` | bool | Exclude test/dev files, only start/build scripts (applies to every analysis) |
-| `--production-dead-code` / `--production-health` / `--production-dupes` | bool | Per-analysis production mode for bare combined runs and `fallow audit`. Per-analysis env vars `FALLOW_PRODUCTION_DEAD_CODE`/`HEALTH`/`DUPES` mirror these flags. Per-analysis env beats global `FALLOW_PRODUCTION`. |
+| `--production-dead-code` / `--production-health` / `--production-duplication` | bool | Per-analysis production mode for bare combined runs and `fallow audit`. Per-analysis env vars `FALLOW_PRODUCTION_DEAD_CODE`/`HEALTH`/`DUPES` mirror these flags. Per-analysis env beats global `FALLOW_PRODUCTION`. |
 | `--performance` | bool | Show pipeline timing breakdown |
 | `-w, --workspace` | string | Scope to one or more workspaces (comma-separated, globs, `!` negation) |
 | `--changed-workspaces` | string (git ref) | Git-derived monorepo CI scoping: scope to workspaces containing any file changed since `REF`. Mutually exclusive with `--workspace`. Missing ref is a hard error. |
 | `--explain` | bool | JSON: include metric definitions in `_meta`. Human: print a `Description:` line under each section header. Always on for MCP. |
 | `--legacy-envelope` | bool | Emit the previous typed JSON root envelope without top-level `kind` |
-| `--only` | string | Run only specific analyses (e.g., `--only dead-code,dupes`). Values: `dead-code` (alias: `check`), `dupes`, `health` |
-| `--skip` | string | Skip specific analyses (e.g., `--skip health`). Values: `dead-code` (alias: `check`), `dupes`, `health` |
-| `--ci` | bool | CI mode: `--format sarif --fail-on-issues --quiet` |
-| `--fail-on-issues` | bool | Exit 1 if any issues found (promotes `warn` to `error`) |
+| `--only` | string | Run only specific analyses (e.g., `--only dead-code,dupes`). Values: `dead-code` (alias: `check`), `duplication`, `health` |
+| `--skip` | string | Skip specific analyses (e.g., `--skip health`). Values: `dead-code` (alias: `check`), `duplication`, `health` |
+| `--ci` | bool | CI mode: `--format sarif --fail-on-findings --quiet` |
+| `--fail-on-findings` | bool | Exit 1 if any issues found (promotes `warn` to `error`) |
 | `--sarif-file` | path | Write SARIF output to a file instead of stdout |
 | `--summary` | bool | Show only category counts without individual items. Useful for dashboards and quick overviews |
 | `--group-by` | `owner\|directory\|package\|section` | Group output by CODEOWNERS ownership (`owner`), first path component (`directory`), workspace package (`package`, aliases: `workspace`, `pkg`), or GitLab CODEOWNERS `[Section]` headers (`section`, alias: `gl-section`). All output formats partition issues into labeled groups. `section` mode attaches an `owners` array to each group in JSON output |
@@ -1389,7 +1389,7 @@ Available on all commands:
 | `FALLOW_CACHE_MAX_SIZE` | Maximum on-disk extraction cache (`.fallow/cache.bin`) size in megabytes (default: `256`). Triggers LRU eviction when crossed. Wins over `cache.maxSizeMb` config field. Intended for CI runners with disk quotas. `--no-cache` short-circuits this knob. |
 | `FALLOW_AUDIT_CACHE_MAX_AGE_DAYS` | Max age (in days since last reuse or fresh create) of a persistent reusable `fallow audit` base-snapshot worktree cache. Older entries are reclaimed at the top of the next `fallow audit` invocation (default: `30`). Wins over `audit.cacheMaxAgeDays` config field. `0` disables the GC; invalid values silently fall back to config / default. |
 | `FALLOW_COMMAND` | GitLab CI: command to run (default: `dead-code`). |
-| `FALLOW_FAIL_ON_ISSUES` | GitLab CI: set to `true` to exit 1 if issues found. |
+| `FALLOW_FAIL_ON_FINDINGS` | GitLab CI: set to `true` to exit 1 if issues found. |
 | `FALLOW_CHANGED_SINCE` | GitLab CI: git ref for incremental analysis. Auto-detected in MR pipelines. |
 | `FALLOW_COMMENT` | GitLab CI: set to `true` to post MR summary comments. |
 | `FALLOW_REVIEW` | GitLab CI: set to `true` to post inline code review comments on MR diffs. |
@@ -1453,16 +1453,16 @@ The HTTP layer mirrors the bash `gh_api_retry` / `curl_retry` helpers: `FALLOW_A
 
 ## CI Integration
 
-- **GitHub Actions**: `uses: fallow-rs/fallow@v2` — supports SARIF upload to Code Scanning, inline PR annotations (`annotations: true`), PR comments, all commands. Annotations use workflow commands (no Advanced Security required); limit with `max-annotations` (default 50). Set `score: true` to compute health score and enable the health delta header in PR comments
-- **GitLab CI**: include `ci/gitlab-ci.yml` template and extend `.fallow` — generates Code Quality reports via `--format codeclimate` / `--format gitlab-codequality` (inline MR annotations), rich MR comments, code review comments, all commands. Use `fallow ci-template gitlab --vendor` when runners cannot reach `raw.githubusercontent.com`; commit the generated `ci/` and `action/` files and use GitLab's local include syntax. Variables use `FALLOW_` prefix (e.g., `FALLOW_COMMAND`, `FALLOW_FAIL_ON_ISSUES`). Set `FALLOW_SCORE: "true"` to compute health score; `FALLOW_TREND: "true"` to compare against saved snapshots
-- **Any CI**: `npx -y fallow --ci` — equivalent to `--format sarif --fail-on-issues --quiet` (use `-y` to auto-accept installation in non-interactive environments)
+- **GitHub Actions**: `uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1` — supports SARIF upload to Code Scanning, inline PR annotations (`annotations: true`), PR comments, and all commands. Set the action `version` input explicitly when the CLI version must be reproducible.
+- **GitLab CI**: include `ci/gitlab-ci.yml` template and extend `.fallow` — generates Code Quality reports via `--format codeclimate` / `--format gitlab-codequality` (inline MR annotations), rich MR comments, code review comments, all commands. Use `fallow ci-template gitlab --vendor` when runners cannot reach `raw.githubusercontent.com`; commit the generated `ci/` and `action/` files and use GitLab's local include syntax. Variables use `FALLOW_` prefix (e.g., `FALLOW_COMMAND`, `FALLOW_FAIL_ON_FINDINGS`). Set `FALLOW_SCORE: "true"` to compute health score; `FALLOW_TREND: "true"` to compare against saved snapshots
+- **Any CI**: `npx -y fallow --ci` — equivalent to `--format sarif --fail-on-findings --quiet` (use `-y` to auto-accept installation in non-interactive environments)
 
 ### GitLab CI Variables
 
 | Variable | Default | Description |
 | ---------- | --------- | ------------- |
-| `FALLOW_COMMAND` | `dead-code` | Command to run (`dead-code`, `dupes`, `health`, or default combined) |
-| `FALLOW_FAIL_ON_ISSUES` | `false` | Exit 1 if issues found |
+| `FALLOW_COMMAND` | `dead-code` | Command to run (`dead-code`, `duplication`, `health`, or default combined) |
+| `FALLOW_FAIL_ON_FINDINGS` | `false` | Exit 1 if issues found |
 | `FALLOW_CHANGED_SINCE` | auto | Git ref for incremental analysis. Auto-detected in MR pipelines (`origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME`) |
 | `FALLOW_COMMENT` | `false` | Post a summary comment on the MR with findings |
 | `FALLOW_REVIEW` | `false` | Post inline code review comments on MR diff lines where issues were found |
@@ -1641,7 +1641,7 @@ When `--baseline` is used in combined output, the JSON includes a `baseline_delt
 }
 ```
 
-### `dupes` output
+### `duplication` output
 
 ```json
 {

@@ -86,14 +86,14 @@ The `--quiet` flag suppresses progress bars on stderr. Without it, stderr output
 
 ## `--changed-since` Shows Only New Issues
 
-The `--changed-since` flag limits analysis to files modified since a git ref. It only reports issues in those files, not all issues in the project. Works with both `dead-code` and `dupes`.
+The `--changed-since` flag limits analysis to files modified since a git ref. It only reports issues in those files, not all issues in the project. Works with both `dead-code` and `duplication`.
 
 ```bash
 # This only shows issues in files changed since main
 fallow dead-code --format json --quiet --changed-since main
 
 # Same for duplication — only clone groups involving changed files
-fallow dupes --format json --quiet --changed-since main
+fallow duplication --format json --quiet --changed-since main
 
 # This shows ALL issues in the project
 fallow dead-code --format json --quiet
@@ -192,9 +192,9 @@ Exit code 1 is triggered by issues with `"error"` severity in the rules config. 
 
 ---
 
-## `--fail-on-issues` Promotes Warn to Error
+## `--fail-on-findings` Promotes Warn to Error
 
-The `--fail-on-issues` flag promotes all `warn`-severity rules to `error` for that run. This means exit code 1 for ANY reported issue.
+The `--fail-on-findings` flag promotes all `warn`-severity rules to `error` for that run. This means exit code 1 for ANY reported issue.
 
 ```bash
 # With rules: { "unused-exports": "warn" }
@@ -203,10 +203,10 @@ The `--fail-on-issues` flag promotes all `warn`-severity rules to `error` for th
 fallow dead-code --format json --quiet
 
 # This exits 1 if ANY issue is found (warn promoted to error)
-fallow dead-code --format json --quiet --fail-on-issues
+fallow dead-code --format json --quiet --fail-on-findings
 ```
 
-Use `--fail-on-issues` for strict CI gates. Use the rules system for gradual adoption.
+Use `--fail-on-findings` for strict CI gates. Use the rules system for gradual adoption.
 
 ---
 
@@ -219,7 +219,7 @@ Baselines track issues by identity (file + issue type + name), not by count. Add
 fallow dead-code --format json --quiet --save-baseline fallow-baselines/dead-code.json
 
 # Later: only fail on NEW issues not in the baseline
-fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-issues
+fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-findings
 ```
 
 Commit the baseline file to your repo. Update it periodically as you fix existing issues.
@@ -232,19 +232,19 @@ The detection mode significantly affects results. Choose based on your needs:
 
 ```bash
 # strict: exact token match only
-fallow dupes --format json --quiet --mode strict
+fallow duplication --format json --quiet --mode strict
 # Catches: copy-pasted code with zero changes
 
 # mild (default): syntax normalized
-fallow dupes --format json --quiet --mode mild
+fallow duplication --format json --quiet --mode mild
 # Catches: whitespace and semicolon differences
 
 # weak: literal values normalized
-fallow dupes --format json --quiet --mode weak
+fallow duplication --format json --quiet --mode weak
 # Catches: same structure with different strings/numbers
 
 # semantic: identifier names normalized
-fallow dupes --format json --quiet --mode semantic
+fallow duplication --format json --quiet --mode semantic
 # Catches: same logic with renamed variables
 ```
 
@@ -282,7 +282,7 @@ fallow dead-code --format json --quiet --production
 # Misses test-file dead code and devDependency issues
 
 # CORRECT: use --production only for production-focused CI
-fallow dead-code --format json --quiet --production --fail-on-issues
+fallow dead-code --format json --quiet --production --fail-on-findings
 ```
 
 ---

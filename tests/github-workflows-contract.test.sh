@@ -118,6 +118,7 @@ assert_dependabot_group_type() {
 }
 
 RELEASE_WORKFLOW="$WORKFLOWS_DIR/release.yml"
+FALLOW_WORKFLOW="$WORKFLOWS_DIR/fallow-advisory.yml"
 TAG_DETECTION_HELPER="$ROOT_DIR/scripts/release-tag-detection.sh"
 PUBLISH_WORKFLOW="$WORKFLOWS_DIR/build-docker-image.yml"
 CODEQL_WORKFLOW="$WORKFLOWS_DIR/codeql.yml"
@@ -565,16 +566,16 @@ assert_contains "$PUBLISH_WORKFLOW" 'echo "cache_scope=docker-release"' \
   'Trusted Docker builds must reuse a stable release cache scope across commits'
 
 for job in build_candidate verify promote; do
-  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
+  assert_job_contains "$PUBLISH_WORKFLOW" "$job" 'step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c' \
     "The Docker $job job must audit runner egress"
 done
 assert_step_contains "$PUBLISH_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'Docker jobs must observe outbound connections before considering egress blocks'
-assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
+assert_job_contains "$RELEASE_WORKFLOW" 'release' 'step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c' \
   'The privileged release job must audit runner egress'
 assert_step_contains "$RELEASE_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'The privileged release job must begin in egress audit mode'
-assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
+assert_job_contains "$NPM_PUBLISH_WORKFLOW" 'publish' 'step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c' \
   'The npm publishing job must audit runner egress'
 
 assert_contains "$SCORECARD_WORKFLOW" 'schedule:' \
@@ -587,9 +588,26 @@ assert_contains "$SCORECARD_WORKFLOW" 'security-events: write' \
   'OpenSSF Scorecard must be able to upload SARIF results'
 assert_contains "$SCORECARD_WORKFLOW" 'id-token: write' \
   'OpenSSF Scorecard must use OIDC to publish authenticated results'
-assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab' \
+assert_contains "$SCORECARD_WORKFLOW" 'step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c' \
   'OpenSSF Scorecard must audit its own workflow egress'
 assert_step_contains "$SCORECARD_WORKFLOW" 'Harden Runner' 'egress-policy: audit' \
   'OpenSSF Scorecard must begin in egress audit mode'
+
+assert_step_contains "$RELEASE_WORKFLOW" 'Fallow - Codebase Intelligence' 'args: --hotspots --targets' \
+  'Fallow 4 release analysis must pass the renamed action arguments'
+assert_step_contains "$RELEASE_WORKFLOW" 'Fallow - Codebase Intelligence' 'version: "4.0.1"' \
+  'The release Fallow action must install the reviewed CLI version explicitly'
+assert_step_contains "$RELEASE_WORKFLOW" 'Fallow - Codebase Intelligence' 'findings-gate: false' \
+  'The release Fallow action must preserve its advisory findings policy'
+assert_contains "$RELEASE_WORKFLOW" 'fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1' \
+  'The release Fallow action must use the reviewed v4 action commit'
+assert_contains "$FALLOW_WORKFLOW" 'scripts/resolve-fallow-merge-base.sh' \
+  'The advisory audit must resolve one exact merge base through the checked helper'
+assert_step_contains "$FALLOW_WORKFLOW" 'Verify locked root Fallow CLI' './node_modules/.bin/fallow --version' \
+  'The advisory job must verify the installed root Fallow CLI version'
+assert_step_contains "$FALLOW_WORKFLOW" 'Audit new findings' '4.0.1 enabled' \
+  'The reporter must validate the Fallow 4 JSON protocol with styling enabled'
+assert_step_contains "$FALLOW_WORKFLOW" 'Retain validated Fallow audit' 'retention-days: 7' \
+  'The validated Fallow audit artifact must be retained for seven days'
 
 printf '✓ GitHub workflow contracts passed.\n'

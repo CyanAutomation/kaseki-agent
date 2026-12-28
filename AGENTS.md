@@ -41,13 +41,13 @@ npm run test:markdown-links
 npm run test:workflows
 ```
 
-Before committing TypeScript changes, stage the intended change and run the existing lockfile-installed Fallow executable:
+The root `package.json` and lockfile pin the actual Fallow CLI to 4.0.1. A pinned workflow action version does not update this CLI. Before committing TypeScript changes, stage the intended change and run the existing lockfile-installed Fallow executable:
 
 ```bash
-./node_modules/.bin/fallow audit --staged --gate new-only --production-health --max-crap 30 --fail-on-issues
+./node_modules/.bin/fallow audit --staged --gate new-only --production-health --max-crap 30 --fail-on-findings
 ```
 
-Fix or explain new findings; report the exit status and any limitations. Inherited findings are context, and exit 2 is an audit execution error, not a pass. The advisory PR job invokes the existing `npm run health:changed` wrapper with the actual PR merge base. Existing health reporting, required checks, security tests and release validation remain unchanged.
+Fix or explain new findings; report the exit status and any limitations. Inherited findings are context, and exit 2 is an audit execution error, not a pass. The advisory PR job verifies the checked-out PR head and requires exactly one full SHA from `git merge-base --all` before invoking the existing `npm run health:changed` wrapper. Existing health reporting, required checks, security tests and release validation remain unchanged.
 
 
 Before pushing or declaring the PR ready, also audit the full proposed PR delta (including previously committed changes), using the same installed tool and scope. Set `TARGET_BRANCH` to the actual PR target branch before running the commands (for example, `main`). Refresh the target branch and obtain its merge base with your branch; from the repository root run:
@@ -56,7 +56,7 @@ Before pushing or declaring the PR ready, also audit the full proposed PR delta 
 : "${TARGET_BRANCH:?Set TARGET_BRANCH to the actual PR target branch}" &&
   git fetch --no-tags origin "refs/heads/$TARGET_BRANCH" &&
   base=$(git merge-base HEAD FETCH_HEAD) &&
-  ./node_modules/.bin/fallow audit --base "$base" --gate new-only --production-health --max-crap 30 --fail-on-issues
+  ./node_modules/.bin/fallow audit --base "$base" --gate new-only --production-health --max-crap 30 --fail-on-findings
 ```
 
 Do not confuse a successful staged audit with a clean full-PR audit. Report the actual verdict (clean, warnings, introduced findings, or execution error), distinguishing new findings from inherited findings. Fix or explain new findings without weakening tests or adding broad suppressions; if the target or audit cannot be resolved, report that limitation instead of claiming a pass. CI validates audit execution and retains a validated, bounded structured audit summary JSON in the PR workflow artifact for seven days. Valid findings remain advisory; a green job alone does not prove a clean audit. Review the bounded introduced/worsened preview plus the JSON, and fix or explain the actionable findings in the PR. Failures to install, resolve the comparison, run the audit or retain its report are unverified, not a pass.

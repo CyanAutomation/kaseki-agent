@@ -24,7 +24,7 @@ if [[ "${CI:-}" == "true" ]]; then
     --gate new-only \
     --production-health \
     --max-crap 30 \
-    --fail-on-issues \
+    --fail-on-findings \
     --format "${FALLOW_AUDIT_FORMAT:-human}" \
     --explain \
     "${coverage_args[@]}"
