@@ -78,12 +78,11 @@ jobs:
       - name: Fallow - Codebase Intelligence
         uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
         with:
-          version: "2.95.0"
+          version: "4.0.1"
           command: health
+          args: --hotspots --targets
           score: true
-          fail-on-issues: false
-          hotspots: true
-          targets: true
+          findings-gate: false
           save-snapshot: true
 
   dry_run:
@@ -138,7 +137,7 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - name: Checkout

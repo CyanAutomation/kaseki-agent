@@ -41,7 +41,7 @@ Parse `total_issues` and individual arrays (`unused_files`, `unused_exports`, et
 ### Step 3: Find duplication
 
 ```bash
-fallow dupes --format json --quiet
+fallow duplication --format json --quiet
 ```
 
 ### Step 4: Preview auto-fix
@@ -71,7 +71,7 @@ Check if a pull request introduces new dead code.
 ### Step 1: Analyze changed files
 
 ```bash
-fallow dead-code --format json --quiet --changed-since main --fail-on-issues
+fallow dead-code --format json --quiet --changed-since main --fail-on-findings
 ```
 
 Exit code 1 if the PR introduces new dead code. Exit code 0 if clean.
@@ -96,11 +96,11 @@ Parse the JSON to list specific files and exports that became unused.
   run: npm install -g fallow
 
 - name: Dead code check
-  run: fallow dead-code --fail-on-issues --quiet
+  run: fallow dead-code --fail-on-findings --quiet
 
 # Option 2: One-off with npx (use -y to auto-accept installation)
 - name: Dead code check
-  run: npx -y fallow dead-code --fail-on-issues --quiet
+  run: npx -y fallow dead-code --fail-on-findings --quiet
 ```
 
 ### GitHub Actions: With SARIF Upload
@@ -108,7 +108,7 @@ Parse the JSON to list specific files and exports that became unused.
 ```yaml
 - name: Fallow analysis
   run: npx -y fallow dead-code --ci > fallow.sarif
-  continue-on-error: true  # --ci sets --fail-on-issues; continue to upload SARIF even if issues found
+  continue-on-error: true  # --ci sets --fail-on-findings; continue to upload SARIF even if issues found
 
 - name: Upload SARIF
   uses: github/codeql-action/upload-sarif@v3
@@ -119,18 +119,20 @@ Parse the JSON to list specific files and exports that became unused.
 ### GitHub Actions: Using the Official Action
 
 ```yaml
-- uses: fallow-rs/fallow@v2
+- uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
   with:
+    version: "4.0.1"
     command: dead-code
-    fail-on-issues: true
+    fail-on-findings: true
     changed-since: main
 ```
 
 ### GitHub Actions: With Health Score
 
 ```yaml
-- uses: fallow-rs/fallow@v2
+- uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
   with:
+    version: "4.0.1"
     score: true
     changed-since: main
 ```
@@ -140,21 +142,23 @@ Computes a health score (0-100 with letter grade) in combined mode and enables t
 ### GitHub Actions: Severity-Aware PR Quality Gate (Audit)
 
 ```yaml
-- uses: fallow-rs/fallow@v2
+- uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
   with:
+    version: "4.0.1"
     command: audit
     gate: new-only        # default; fails only on findings introduced by this PR
-    fail-on-issues: true
+    fail-on-findings: true
 ```
 
 Runs `fallow audit` to combine dead-code + complexity + duplication scoped to changed files. The gate respects rule severity from `.fallowrc.json`, so `unused-exports: warn` projects do not fail when a PR touches a file with pre-existing warn-tier findings. Use `gate: all` to fail on every finding in changed files.
 
-The action exposes `outputs.verdict` (`pass`/`warn`/`fail`) and `outputs.gate` for downstream conditionals; `outputs.issues` holds the introduced count under `gate: new-only` and the total count under `gate: all`.
+The action exposes `outputs.verdict` (`pass`/`warn`/`fail`) and `outputs.gate` for downstream conditionals; `outputs.findings` holds the total finding count, including warnings. Check the raw JSON report for introduced and inherited counts.
 
 ```yaml
-- uses: fallow-rs/fallow@v2
+- uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
   id: fallow
   with:
+    version: "4.0.1"
     command: audit
 
 - name: Block release on regression
@@ -169,28 +173,29 @@ Three additional outputs surface silent failures in the action's PR comment / re
 The official action supports inline PR annotations via GitHub workflow commands. This does not require Advanced Security (unlike SARIF upload) and works on any GitHub plan.
 
 ```yaml
-- uses: fallow-rs/fallow@v2
+- uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
   with:
+    version: "4.0.1"
     command: dead-code
     changed-since: main
     annotations: true
     max-annotations: 50   # default: 50, limits annotation count
 ```
 
-Annotations appear as inline warnings on the PR diff. They work with all commands (`dead-code`, `dupes`, `health`, and the default combined mode). The `max-annotations` input prevents annotation flooding on large projects.
+Annotations appear as inline warnings on the PR diff. They work with all commands (`dead-code`, `duplication`, `health`, and the default combined mode). The `max-annotations` input prevents annotation flooding on large projects.
 
 ### GitHub Actions: PR-Scoped Check
 
 ```yaml
 - name: Check for new dead code
-  run: npx -y fallow dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-issues
+  run: npx -y fallow dead-code --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }} --fail-on-findings
 ```
 
 ### GitHub Actions: Duplication Gate
 
 ```yaml
 - name: Duplication check
-  run: npx -y fallow dupes --format json --quiet --threshold 5 --mode mild
+  run: npx -y fallow duplication --format json --quiet --threshold 5 --mode mild
 ```
 
 Fails if overall duplication exceeds 5%.
@@ -199,7 +204,7 @@ Fails if overall duplication exceeds 5%.
 
 ```yaml
 - name: Check duplication in changed files
-  run: npx -y fallow dupes --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
+  run: npx -y fallow duplication --format json --quiet --changed-since ${{ github.event.pull_request.base.sha }}
 ```
 
 Only reports duplication in files modified by the PR.
@@ -214,7 +219,7 @@ fallow:
   extends: .fallow
   variables:
     FALLOW_COMMAND: "dead-code"
-    FALLOW_FAIL_ON_ISSUES: "true"
+    FALLOW_FAIL_ON_FINDINGS: "true"
 ```
 
 Generates Code Quality reports (inline MR annotations) automatically. In MR pipelines, `--changed-since` is automatically set to the target branch — no manual configuration needed.
@@ -269,7 +274,7 @@ fallow:
     FALLOW_SUMMARY_SCOPE: "diff"
     FALLOW_REVIEW: "true"
     FALLOW_REVIEW_GUIDANCE: "true"
-    FALLOW_FAIL_ON_ISSUES: "true"
+    FALLOW_FAIL_ON_FINDINGS: "true"
 ```
 
 Posts both a summary comment and inline review comments on the MR. `FALLOW_SUMMARY_SCOPE: "diff"` only affects the sticky summary; inline review comments remain anchored to diff lines. The template auto-detects the package manager (npm/pnpm/yarn) from lockfiles, so review comments show the correct commands for the project (e.g., `pnpm remove` instead of `npm uninstall`).
@@ -296,7 +301,7 @@ Computes the health score and compares against saved snapshots. The MR comment i
 fallow:
   image: node:20-slim
   script:
-    - npx -y fallow dead-code --fail-on-issues --quiet --format json > fallow-results.json
+    - npx -y fallow dead-code --fail-on-findings --quiet --format json > fallow-results.json
   artifacts:
     paths:
       - fallow-results.json
@@ -324,7 +329,7 @@ git commit -m "chore: add fallow baseline"
 ### Step 3: CI only fails on NEW issues
 
 ```bash
-fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-issues
+fallow dead-code --format json --quiet --baseline fallow-baselines/dead-code.json --fail-on-findings
 ```
 
 ### Step 4: Gradually fix and update baseline
@@ -340,8 +345,8 @@ fallow dead-code --format json --quiet --save-baseline fallow-baselines/dead-cod
 Same pattern works for duplication:
 
 ```bash
-fallow dupes --format json --quiet --save-baseline fallow-baselines/dupes.json
-fallow dupes --format json --quiet --baseline fallow-baselines/dupes.json --threshold 5
+fallow duplication --format json --quiet --save-baseline fallow-baselines/duplication.json
+fallow duplication --format json --quiet --baseline fallow-baselines/duplication.json --threshold 5
 ```
 
 ---
@@ -369,8 +374,8 @@ Full cross-workspace graph is built (so imports between packages are resolved), 
 Run analysis for each workspace package separately:
 
 ```bash
-fallow dead-code --format json --quiet --workspace package-a --fail-on-issues
-fallow dead-code --format json --quiet --workspace package-b --fail-on-issues
+fallow dead-code --format json --quiet --workspace package-a --fail-on-findings
+fallow dead-code --format json --quiet --workspace package-b --fail-on-findings
 ```
 
 ### List all discovered files across workspaces
@@ -388,7 +393,7 @@ Enforce a maximum duplication percentage.
 ### Step 1: Measure current duplication
 
 ```bash
-fallow dupes --format json --quiet
+fallow duplication --format json --quiet
 ```
 
 Check `duplication_percentage` in the JSON output.
@@ -398,7 +403,7 @@ Check `duplication_percentage` in the JSON output.
 If current duplication is 3.8%, set threshold to 5%:
 
 ```bash
-fallow dupes --format json --quiet --threshold 5
+fallow duplication --format json --quiet --threshold 5
 ```
 
 Exits with code 1 if duplication exceeds 5%.
@@ -412,7 +417,7 @@ As you reduce duplication, lower the threshold.
 To ignore duplication within the same directory (local helpers, similar test files):
 
 ```bash
-fallow dupes --format json --quiet --threshold 5 --skip-local
+fallow duplication --format json --quiet --threshold 5 --skip-local
 ```
 
 ---
@@ -483,7 +488,7 @@ Maps jscpd settings:
 ### Step 3: Compare results
 
 ```bash
-fallow dupes --format json --quiet
+fallow duplication --format json --quiet
 ```
 
 ### Detection mode mapping
@@ -714,7 +719,7 @@ fallow dead-code --format sarif --quiet > fallow.sarif
 fallow dead-code --ci > fallow.sarif
 ```
 
-The `--ci` flag is equivalent to `--format sarif --fail-on-issues --quiet`. Note: `--fail-on-issues` means exit code 1 if issues exist, in CI scripts use `continue-on-error: true` or `|| true` to ensure the SARIF upload step still runs.
+The `--ci` flag is equivalent to `--format sarif --fail-on-findings --quiet`. Note: `--fail-on-findings` means exit code 1 if issues exist, in CI scripts use `continue-on-error: true` or `|| true` to ensure the SARIF upload step still runs.
 
 ---
 
