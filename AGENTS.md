@@ -92,5 +92,5 @@ Do not confuse a successful staged audit with a clean full-PR audit. Report the 
 
 - Every meaningful user-visible data read or domain action should have a documented, typed, tested programmatic equivalent where appropriate. Keep UI, CLI, and API callers on shared domain logic and existing validation and authorization.
 - Keep task-admission, retry, validation, and publication policy local; use the authenticated Senku service for typed workflow decisions.
-- Treat API bearer tokens as host-administrator credentials. Preserve the existing authorized control-plane and host boundary for Docker operations, and keep worker credentials isolated. Do not weaken authorization or expose privileged operations outside the existing trust boundary.
+- Preserve the existing control-plane trust boundary for privileged Docker operations and keep worker credentials isolated. Do not weaken authorization or expose privileged operations outside that boundary.
 - New features should demonstrate parity or document a concise rationale; do not add endpoints for presentation-only behavior.
