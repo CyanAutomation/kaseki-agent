@@ -7,7 +7,7 @@ toolchain_manifest="$repo_root/docker/image-toolchain/package.json"
 
 if ! jq -e '
   .dependencies.npm == "12.2.3" and
-  .dependencies.tar == "8.2.2" and
+  .dependencies.tar == "8.2.3" and
   .dependencies.bun == "1.5.0" and
   .dependencies["@earendil-works/pi-coding-agent"] == "1.11.0" and
   .dependencies["@earendil-works/pi-server"] == "1.1.0" and
