@@ -6,6 +6,17 @@
     "src/.extensions.ts",
     "src/cli.ts",
     "src/kaseki-cli.ts",
+    "src/analyze-test-failures.ts",
+    "src/github-app-token.ts",
+    "src/hashline-event-handler-cli.ts",
+    "src/kaseki-report.ts",
+    "src/lib/validation-causality-analysis.ts",
+    "src/pi-event-filter.ts",
+    "src/pi-progress-stream.ts",
+    "src/pi-progress-summarizer.ts",
+    "src/run-scorecard.ts",
+    "src/run-scorecard-markdown.ts",
+    "src/validation-output-filter.ts",
     "src/kaseki-api-service.ts",
     "src/get-caveman-prompt.ts",
     "src/caveman/caveman-instructions.ts",
@@ -21,6 +32,9 @@
     "scripts/write-run-metadata.mjs",
     "scripts/render-caveman-impact-report.mjs",
     "scripts/**/*.ts"
+  ],
+  "dynamicallyLoaded": [
+    "src/event-aggregator.ts"
   ],
   "ignorePatterns": [
     "**/*.test.d.ts",
