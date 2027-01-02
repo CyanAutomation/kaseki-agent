@@ -1,11 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import { artifactReport, classifyAudit, summarize } from './fallow-ci-report.mjs';
 
 const base = 'a'.repeat(40);
@@ -19,67 +20,221 @@ test('Kaseki pins the root Fallow CLI and lockfile to the reviewed exact release
   assert.equal(packageLock.packages['node_modules/fallow'].version, '4.0.1');
 });
 
-test('Fallow 4 keeps Docker runtime entries reachable without hiding a dead-file control', () => {
-  const entries = [
-    'src/analyze-test-failures.ts',
-    'src/github-app-token.ts',
-    'src/hashline-event-handler-cli.ts',
-    'src/kaseki-report.ts',
-    'src/lib/validation-causality-analysis.ts',
-    'src/pi-event-filter.ts',
-    'src/pi-progress-stream.ts',
-    'src/pi-progress-summarizer.ts',
-    'src/run-scorecard.ts',
-    'src/run-scorecard-markdown.ts',
-    'src/validation-output-filter.ts',
-  ];
-  const dynamicRuntimeModules = ['src/event-aggregator.ts'];
+function runFallowDeadCode(fallow, cwd, files) {
+  const args = [fallow, 'dead-code', ...files.flatMap(file => ['--file', file]), '--no-cache', '--format', 'json', '--quiet'];
+  return spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
+}
+
+function assertFallowDeadCodeResult(result, label) {
+  assert.equal(result.error, undefined, `${label}: Fallow could not start: ${result.error?.message ?? ''}`);
+  assert.equal(result.signal, null, `${label}: Fallow was terminated by ${result.signal}`);
+  assert.ok(result.status === 0 || result.status === 1,
+    `${label}: expected Fallow exit status 0 or 1, got ${result.status}; stderr: ${result.stderr}`);
+  assert.ok(typeof result.stdout === 'string' && result.stdout.trim().length > 0,
+    `${label}: Fallow did not emit a JSON report; stderr: ${result.stderr}`);
+
+  let report;
+  try {
+    report = JSON.parse(result.stdout);
+  } catch (error) {
+    assert.fail(`${label}: Fallow stdout was not valid JSON: ${error.message}; stderr: ${result.stderr}`);
+  }
+  assert.equal(report.kind, 'dead-code', `${label}: response kind must match the invoked command`);
+  assert.equal(report.version, '4.0.1');
+  assert.equal(report.protocol_version, 1);
+  assert.equal(report.schema_version, 1);
+  assert.equal(report.exit_code, result.status, `${label}: process and JSON exit codes must agree`);
+  assert.ok(Array.isArray(report.findings), `${label}: report findings must be an array`);
+  assert.ok(Number.isInteger(report.total_findings), `${label}: total_findings must be an integer`);
+  assert.equal(report.total_findings, report.findings.length, `${label}: findings must match total_findings`);
+  assert.equal(report.summary?.total_findings, report.findings.length, `${label}: summary must match findings`);
+  assert.ok(report.gate_outcomes?.['error-severity-findings'], `${label}: missing error-severity gate outcome`);
+  assert.ok(['pass', 'fail'].includes(report.gate_outcomes['error-severity-findings'].status),
+    `${label}: invalid error-severity gate status`);
+  assert.equal(result.status, report.gate_outcomes['error-severity-findings'].status === 'fail' ? 1 : 0,
+    `${label}: process status must agree with the error-severity gate`);
+  for (const finding of report.findings) {
+    assert.equal(typeof finding.rule, 'string', `${label}: each finding needs a rule`);
+    assert.equal(typeof finding.finding_id, 'string', `${label}: each finding needs an identity`);
+    assert.equal(typeof finding.location?.path, 'string', `${label}: each finding needs a path`);
+  }
+  return report;
+}
+
+function collectTypeScriptImportClosure(rootFiles, repoRoot) {
+  const compilerOptions = {
+    module: ts.ModuleKind.NodeNext,
+    moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    target: ts.ScriptTarget.ESNext,
+  };
+  const reachable = new Set();
+  const pending = [...rootFiles];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (reachable.has(file)) continue;
+    assert.ok(existsSync(file), `Fallow discovery root must exist: ${file}`);
+    reachable.add(file);
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const specifiers = [];
+    const visit = node => {
+      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+        && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        specifiers.push(node.moduleSpecifier.text);
+      } else if (ts.isCallExpression(node) && node.arguments.length > 0
+        && ts.isStringLiteral(node.arguments[0])
+        && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+          || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+        specifiers.push(node.arguments[0].text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+
+    for (const specifier of specifiers) {
+      const resolved = ts.resolveModuleName(specifier, file, compilerOptions, ts.sys)
+        .resolvedModule?.resolvedFileName;
+      if (!resolved || !/\.(?:[cm]?tsx?|[cm]?jsx?)$/i.test(resolved)) continue;
+      const relativePath = relative(repoRoot, resolved);
+      if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) continue;
+      if (relativePath.startsWith(`node_modules${sep}`)) continue;
+      pending.push(resolved);
+    }
+  }
+  return reachable;
+}
+
+test('Fallow 4 validates Docker runtime discovery for installed commands', () => {
+  const runtimeEntries = new Map([
+    ['src/analyze-test-failures.ts', '/usr/local/bin/analyze-test-failures'],
+    ['src/github-app-token.ts', '/usr/local/bin/github-app-token'],
+    ['src/hashline-event-handler-cli.ts', '/usr/local/bin/kaseki-hashline-event-handler'],
+    ['src/kaseki-report.ts', '/usr/local/bin/kaseki-report'],
+    ['src/lib/validation-causality-analysis.ts', '/usr/local/bin/validation-causality-analysis'],
+    ['src/pi-event-filter.ts', '/usr/local/bin/kaseki-pi-event-filter'],
+    ['src/pi-progress-stream.ts', '/usr/local/bin/kaseki-pi-progress-stream'],
+    ['src/pi-progress-summarizer.ts', '/usr/local/bin/pi-progress-summarizer.js'],
+    ['src/run-scorecard.ts', '/usr/local/bin/kaseki-run-scorecard'],
+    ['src/run-scorecard-markdown.ts', '/usr/local/bin/kaseki-run-scorecard-markdown'],
+    ['src/validation-output-filter.ts', '/usr/local/bin/validation-output-filter'],
+  ]);
+  const dynamicRuntimeModules = new Map([
+    ['src/event-aggregator.ts', '/usr/local/bin/event-aggregator.js'],
+  ]);
+  const marker = {
+    file: 'src/pi-event-filter-helpers.ts',
+    symbol: 'isProviderErrorRetryable',
+  };
+  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
   const config = JSON.parse(readFileSync(new URL('../.fallowrc.json', import.meta.url), 'utf8'));
-  for (const entry of entries) {
-    assert.ok(config.entry.includes(entry), `${entry} must be a runtime entry because Docker installs it`);
+  const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
+  const installedSources = new Map();
+  const installPattern = /(?:install\s+-m\s+0755|ln\s+-sf)\s+(\/app\/(?:lib|dist|scripts)\/[^\s"\\]+\.js)\s+(\/usr\/local\/bin\/[^\s"\\]+)/g;
+  for (const match of dockerfile.matchAll(installPattern)) {
+    const source = match[1].replace(/^\/app\/(?:lib|dist|scripts)\//, '').replace(/\.js$/, '');
+    const sourceRoots = match[1].startsWith('/app/lib/')
+      ? ['src']
+      : match[1].startsWith('/app/scripts/') ? ['scripts'] : ['src', 'scripts'];
+    const sourcePath = sourceRoots.flatMap(root => ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
+      .map(extension => `${root}/${source}${extension}`))
+      .find(candidate => existsSync(join(repoRoot, candidate)));
+    assert.ok(sourcePath, `Docker installs ${match[1]} but no matching source file exists`);
+    installedSources.set(sourcePath, match[2]);
   }
-  for (const modulePath of dynamicRuntimeModules) {
-    assert.ok(config.dynamicallyLoaded.includes(modulePath), `${modulePath} is installed as a Pi runtime support module`);
+  for (const [, dependencies] of dockerfile.matchAll(/github_app_helper_dependencies="([^"]+)"/g)) {
+    for (const dependency of dependencies.split(/\s+/)) {
+      const source = dependency.replace(/\.js$/, '');
+      const sourcePath = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
+        .map(extension => `src/${source}${extension}`).find(candidate => existsSync(join(repoRoot, candidate)));
+      assert.ok(sourcePath, `Docker installs helper ${dependency} but no matching source exists`);
+      installedSources.set(sourcePath, `/usr/local/bin/${dependency}`);
+    }
   }
+
+  for (const [entry, target] of runtimeEntries) {
+    assert.ok(config.entry.includes(entry), `${entry} must be a Fallow runtime entry`);
+    assert.equal(installedSources.get(entry), target, `${entry} must map to its Docker-installed executable`);
+  }
+  for (const [modulePath, target] of dynamicRuntimeModules) {
+    assert.ok(config.dynamicallyLoaded.includes(modulePath), `${modulePath} must be marked dynamically loaded`);
+    assert.equal(installedSources.get(modulePath), target, `${modulePath} must map to its Docker-installed support file`);
+  }
+  const discoveryRoots = [
+    ...config.entry.filter(file => file.startsWith('src/') && !/[?*{}]/.test(file)),
+    ...config.dynamicallyLoaded.filter(file => file.startsWith('src/') && !/[?*{}]/.test(file)),
+  ].map(file => join(repoRoot, file));
+  const reachableSources = collectTypeScriptImportClosure(discoveryRoots, repoRoot);
+  for (const sourcePath of installedSources.keys()) {
+    if (sourcePath.startsWith('scripts/')) {
+      const coveredByEntry = config.entry.includes(sourcePath)
+        || (sourcePath.endsWith('.ts') && config.entry.includes('scripts/**/*.ts'));
+      assert.ok(coveredByEntry, `${sourcePath} must be covered by a Fallow scripts entry`);
+      continue;
+    }
+    if (!sourcePath.endsWith('.ts') && !sourcePath.endsWith('.tsx')) {
+      assert.ok(config.entry.includes(sourcePath), `${sourcePath} must be a direct Fallow entry`);
+      continue;
+    }
+    assert.ok(reachableSources.has(join(repoRoot, sourcePath)),
+      `Docker-installed ${sourcePath} must be reachable from a Fallow entry or dynamicallyLoaded root`);
+  }
+
+  const runtimeFiles = [...runtimeEntries.keys(), ...dynamicRuntimeModules.keys()];
+  for (const file of [...runtimeFiles, marker.file]) {
+    assert.ok(existsSync(join(repoRoot, file)), `${file} must exist and be passed to Fallow`);
+  }
+  const piFilterSource = readFileSync(join(repoRoot, 'src/pi-event-filter.ts'), 'utf8');
+  assert.match(piFilterSource, /from ['"]\.\/pi-event-filter-helpers\.js['"]/, 'the positive finding marker must be in a configured entry’s import closure');
 
   const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
-  const actual = spawnSync(process.execPath,
-    [fallow, 'dead-code', ...[...entries, ...dynamicRuntimeModules].flatMap(entry => ['--file', entry]), '--no-cache', '--format', 'json', '--quiet'],
-    { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' });
-  assert.notEqual(actual.status, 2, actual.stderr);
-  const actualReport = JSON.parse(actual.stdout);
-  assert.equal(actualReport.version, '4.0.1');
-  assert.equal(actualReport.protocol_version, 1);
-  assert.equal(actualReport.schema_version, 1);
-  for (const entry of [...entries, ...dynamicRuntimeModules]) {
+  const actualReport = assertFallowDeadCodeResult(
+    runFallowDeadCode(fallow, repoRoot, [...runtimeFiles, marker.file]),
+    'configured Docker runtime paths');
+  assert.ok(actualReport.entry_points?.sources?.manual_entry >= runtimeEntries.size,
+    'the report must include the configured executable entry-point set');
+  assert.ok(actualReport.entry_points?.sources?.dynamically_loaded >= dynamicRuntimeModules.size,
+    'the report must include dynamically loaded runtime roots');
+  assert.equal(actualReport.exit_code, 1, 'the known scoped error finding must retain the valid findings exit status');
+  assert.ok(actualReport.total_findings > 0, 'the scoped report must contain findings from the requested files');
+  assert.ok(actualReport.findings.some(finding =>
+    finding.rule === 'unused-export' && finding.location.path === marker.file && finding.details?.export_name === marker.symbol),
+  'the scoped report must include the known finding from the configured pi-event-filter import closure');
+  for (const file of runtimeFiles) {
     assert.equal(actualReport.findings.some(finding =>
-      finding.rule === 'unused-file' && finding.location.path === entry), false, `${entry} is an externally installed runtime entry`);
+      finding.rule === 'unused-file' && finding.location.path === file), false, `${file} is a configured Docker runtime path`);
   }
 
+});
+
+test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file control', () => {
+  const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'fallow-entry-control-'));
   const path = name => join(dir, name);
+  const controlFiles = ['src/external.ts', 'src/runtime-support.ts', 'src/unreachable.ts'];
   try {
     mkdirSync(path('src'));
     writeFileSync(path('package.json'), JSON.stringify({ name: 'fallow-entry-control', private: true, type: 'module' }));
     writeFileSync(path('.fallowrc.json'), JSON.stringify({
       entry: ['src/external.ts'],
+      dynamicallyLoaded: ['src/runtime-support.ts'],
       rules: { 'unused-file': 'error' },
     }));
     writeFileSync(path('src/external.ts'), 'const externallyInvoked = true;\n');
-    writeFileSync(path('src/unreachable.ts'), 'const unreachable = true;\n');
+    writeFileSync(path('src/runtime-support.ts'), 'const loadedAtRuntime = true;\n');
 
-    const control = spawnSync(process.execPath,
-      [fallow, 'dead-code', '--no-cache', '--format', 'json', '--quiet'],
-      { cwd: dir, encoding: 'utf8' });
-    assert.equal(control.status, 1, control.stderr);
-    const controlReport = JSON.parse(control.stdout);
-    assert.equal(controlReport.version, '4.0.1');
-    assert.equal(controlReport.protocol_version, 1);
-    assert.equal(controlReport.schema_version, 1);
+    const cleanReport = assertFallowDeadCodeResult(
+      runFallowDeadCode(fallow, dir, controlFiles.slice(0, 2)), 'clean discovery control');
+    assert.ok(cleanReport.entry_points?.sources?.manual_entry >= 1, 'the clean control must report its configured entry');
+    assert.ok(cleanReport.entry_points?.sources?.dynamically_loaded >= 1, 'the clean control must report its dynamic root');
+    assert.equal(cleanReport.total_findings, 0, 'entry and dynamically loaded files should remain reachable');
+
+    writeFileSync(path('src/unreachable.ts'), 'const unreachable = true;\n');
+    const controlReport = assertFallowDeadCodeResult(
+      runFallowDeadCode(fallow, dir, controlFiles), 'unreachable-file control');
+    assert.equal(controlReport.exit_code, 1, 'a real dead-file finding must produce the supported findings exit status');
     assert.ok(controlReport.findings.some(finding =>
       finding.rule === 'unused-file' && finding.location.path === 'src/unreachable.ts'));
     assert.equal(controlReport.findings.some(finding =>
-      finding.rule === 'unused-file' && finding.location.path === 'src/external.ts'), false);
+      finding.rule === 'unused-file' && ['src/external.ts', 'src/runtime-support.ts'].includes(finding.location.path)), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
