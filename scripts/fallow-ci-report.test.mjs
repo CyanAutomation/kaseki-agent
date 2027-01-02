@@ -19,6 +19,72 @@ test('Kaseki pins the root Fallow CLI and lockfile to the reviewed exact release
   assert.equal(packageLock.packages['node_modules/fallow'].version, '4.0.1');
 });
 
+test('Fallow 4 keeps Docker runtime entries reachable without hiding a dead-file control', () => {
+  const entries = [
+    'src/analyze-test-failures.ts',
+    'src/github-app-token.ts',
+    'src/hashline-event-handler-cli.ts',
+    'src/kaseki-report.ts',
+    'src/lib/validation-causality-analysis.ts',
+    'src/pi-event-filter.ts',
+    'src/pi-progress-stream.ts',
+    'src/pi-progress-summarizer.ts',
+    'src/run-scorecard.ts',
+    'src/run-scorecard-markdown.ts',
+    'src/validation-output-filter.ts',
+  ];
+  const dynamicRuntimeModules = ['src/event-aggregator.ts'];
+  const config = JSON.parse(readFileSync(new URL('../.fallowrc.json', import.meta.url), 'utf8'));
+  for (const entry of entries) {
+    assert.ok(config.entry.includes(entry), `${entry} must be a runtime entry because Docker installs it`);
+  }
+  for (const modulePath of dynamicRuntimeModules) {
+    assert.ok(config.dynamicallyLoaded.includes(modulePath), `${modulePath} is installed as a Pi runtime support module`);
+  }
+
+  const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
+  const actual = spawnSync(process.execPath,
+    [fallow, 'dead-code', ...[...entries, ...dynamicRuntimeModules].flatMap(entry => ['--file', entry]), '--no-cache', '--format', 'json', '--quiet'],
+    { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8' });
+  assert.notEqual(actual.status, 2, actual.stderr);
+  const actualReport = JSON.parse(actual.stdout);
+  assert.equal(actualReport.version, '4.0.1');
+  assert.equal(actualReport.protocol_version, 1);
+  assert.equal(actualReport.schema_version, 1);
+  for (const entry of [...entries, ...dynamicRuntimeModules]) {
+    assert.equal(actualReport.findings.some(finding =>
+      finding.rule === 'unused-file' && finding.location.path === entry), false, `${entry} is an externally installed runtime entry`);
+  }
+
+  const dir = mkdtempSync(join(tmpdir(), 'fallow-entry-control-'));
+  const path = name => join(dir, name);
+  try {
+    mkdirSync(path('src'));
+    writeFileSync(path('package.json'), JSON.stringify({ name: 'fallow-entry-control', private: true, type: 'module' }));
+    writeFileSync(path('.fallowrc.json'), JSON.stringify({
+      entry: ['src/external.ts'],
+      rules: { 'unused-file': 'error' },
+    }));
+    writeFileSync(path('src/external.ts'), 'const externallyInvoked = true;\n');
+    writeFileSync(path('src/unreachable.ts'), 'const unreachable = true;\n');
+
+    const control = spawnSync(process.execPath,
+      [fallow, 'dead-code', '--no-cache', '--format', 'json', '--quiet'],
+      { cwd: dir, encoding: 'utf8' });
+    assert.equal(control.status, 1, control.stderr);
+    const controlReport = JSON.parse(control.stdout);
+    assert.equal(controlReport.version, '4.0.1');
+    assert.equal(controlReport.protocol_version, 1);
+    assert.equal(controlReport.schema_version, 1);
+    assert.ok(controlReport.findings.some(finding =>
+      finding.rule === 'unused-file' && finding.location.path === 'src/unreachable.ts'));
+    assert.equal(controlReport.findings.some(finding =>
+      finding.rule === 'unused-file' && finding.location.path === 'src/external.ts'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const sample = verdict => ({
   kind: 'audit', command: 'audit', version: '3.59.1', schema_version: 15, verdict,
   changed_files_count: 2, base_ref: base, head_sha: head.slice(0, 7),
