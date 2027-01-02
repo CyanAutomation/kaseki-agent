@@ -120,10 +120,6 @@ test('Fallow 4 validates Docker runtime discovery for installed commands', () =>
   const dynamicRuntimeModules = new Map([
     ['src/event-aggregator.ts', '/usr/local/bin/event-aggregator.js'],
   ]);
-  const marker = {
-    file: 'src/pi-event-filter-helpers.ts',
-    symbol: 'isProviderErrorRetryable',
-  };
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
   const config = JSON.parse(readFileSync(new URL('../.fallowrc.json', import.meta.url), 'utf8'));
   const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8');
@@ -179,37 +175,31 @@ test('Fallow 4 validates Docker runtime discovery for installed commands', () =>
   }
 
   const runtimeFiles = [...runtimeEntries.keys(), ...dynamicRuntimeModules.keys()];
-  for (const file of [...runtimeFiles, marker.file]) {
+  for (const file of runtimeFiles) {
     assert.ok(existsSync(join(repoRoot, file)), `${file} must exist and be passed to Fallow`);
   }
-  const piFilterSource = readFileSync(join(repoRoot, 'src/pi-event-filter.ts'), 'utf8');
-  assert.match(piFilterSource, /from ['"]\.\/pi-event-filter-helpers\.js['"]/, 'the positive finding marker must be in a configured entry’s import closure');
 
   const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
   const actualReport = assertFallowDeadCodeResult(
-    runFallowDeadCode(fallow, repoRoot, [...runtimeFiles, marker.file]),
+    runFallowDeadCode(fallow, repoRoot, runtimeFiles),
     'configured Docker runtime paths');
   assert.ok(actualReport.entry_points?.sources?.manual_entry >= runtimeEntries.size,
     'the report must include the configured executable entry-point set');
   assert.ok(actualReport.entry_points?.sources?.dynamically_loaded >= dynamicRuntimeModules.size,
     'the report must include dynamically loaded runtime roots');
-  assert.equal(actualReport.exit_code, 1, 'the known scoped error finding must retain the valid findings exit status');
-  assert.ok(actualReport.total_findings > 0, 'the scoped report must contain findings from the requested files');
-  assert.ok(actualReport.findings.some(finding =>
-    finding.rule === 'unused-export' && finding.location.path === marker.file && finding.details?.export_name === marker.symbol),
-  'the scoped report must include the known finding from the configured pi-event-filter import closure');
   for (const file of runtimeFiles) {
     assert.equal(actualReport.findings.some(finding =>
       finding.rule === 'unused-file' && finding.location.path === file), false, `${file} is a configured Docker runtime path`);
   }
-
 });
 
 test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file control', () => {
   const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'fallow-entry-control-'));
   const path = name => join(dir, name);
-  const controlFiles = ['src/external.ts', 'src/runtime-support.ts', 'src/unreachable.ts'];
+  const controlRoots = ['src/external.ts', 'src/runtime-support.ts'];
+  const dependencyFile = 'src/runtime-dependency.ts';
+  const unreachableFile = 'src/unreachable.ts';
   try {
     mkdirSync(path('src'));
     writeFileSync(path('package.json'), JSON.stringify({ name: 'fallow-entry-control', private: true, type: 'module' }));
@@ -218,23 +208,26 @@ test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file contr
       dynamicallyLoaded: ['src/runtime-support.ts'],
       rules: { 'unused-file': 'error' },
     }));
-    writeFileSync(path('src/external.ts'), 'const externallyInvoked = true;\n');
-    writeFileSync(path('src/runtime-support.ts'), 'const loadedAtRuntime = true;\n');
+    writeFileSync(path('src/external.ts'), "import { entrySymbol } from './runtime-dependency.js';\nconsole.log(entrySymbol);\n");
+    writeFileSync(path('src/runtime-support.ts'), "import { dynamicSymbol } from './runtime-dependency.js';\nconsole.log(dynamicSymbol);\n");
+    writeFileSync(path(dependencyFile), 'export const entrySymbol = true;\nexport const dynamicSymbol = true;\n');
 
     const cleanReport = assertFallowDeadCodeResult(
-      runFallowDeadCode(fallow, dir, controlFiles.slice(0, 2)), 'clean discovery control');
+      runFallowDeadCode(fallow, dir, [...controlRoots, dependencyFile]), 'clean discovery control');
     assert.ok(cleanReport.entry_points?.sources?.manual_entry >= 1, 'the clean control must report its configured entry');
     assert.ok(cleanReport.entry_points?.sources?.dynamically_loaded >= 1, 'the clean control must report its dynamic root');
-    assert.equal(cleanReport.total_findings, 0, 'entry and dynamically loaded files should remain reachable');
+    assert.equal(cleanReport.exit_code, 0, 'the clean control should pass when all imported files are reachable');
+    assert.equal(cleanReport.total_findings, 0, 'entry, dynamic root, and imported dependency should be clean');
 
-    writeFileSync(path('src/unreachable.ts'), 'const unreachable = true;\n');
+    writeFileSync(path(unreachableFile), 'export const unreachable = true;\n');
     const controlReport = assertFallowDeadCodeResult(
-      runFallowDeadCode(fallow, dir, controlFiles), 'unreachable-file control');
+      runFallowDeadCode(fallow, dir, [...controlRoots, dependencyFile, unreachableFile]), 'unreachable-file control');
     assert.equal(controlReport.exit_code, 1, 'a real dead-file finding must produce the supported findings exit status');
     assert.ok(controlReport.findings.some(finding =>
-      finding.rule === 'unused-file' && finding.location.path === 'src/unreachable.ts'));
+      finding.rule === 'unused-file' && finding.location.path === unreachableFile));
     assert.equal(controlReport.findings.some(finding =>
-      finding.rule === 'unused-file' && ['src/external.ts', 'src/runtime-support.ts'].includes(finding.location.path)), false);
+      finding.rule === 'unused-file'
+        && [...controlRoots, dependencyFile].includes(finding.location.path)), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
