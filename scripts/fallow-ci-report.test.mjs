@@ -193,7 +193,7 @@ test('Fallow 4 validates Docker runtime discovery for installed commands', () =>
   }
 });
 
-test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file control', () => {
+test('Fallow 4 keeps entry, dynamic, and imported discovery distinct from a dead-file control', () => {
   const fallow = fileURLToPath(new URL('../node_modules/fallow/bin/fallow', import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), 'fallow-entry-control-'));
   const path = name => join(dir, name);
@@ -213,7 +213,7 @@ test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file contr
     writeFileSync(path(dependencyFile), 'export const entrySymbol = true;\nexport const dynamicSymbol = true;\n');
 
     const cleanReport = assertFallowDeadCodeResult(
-      runFallowDeadCode(fallow, dir, [...controlRoots, dependencyFile]), 'clean discovery control');
+      runFallowDeadCode(fallow, dir, controlRoots), 'clean discovery control');
     assert.ok(cleanReport.entry_points?.sources?.manual_entry >= 1, 'the clean control must report its configured entry');
     assert.ok(cleanReport.entry_points?.sources?.dynamically_loaded >= 1, 'the clean control must report its dynamic root');
     assert.equal(cleanReport.exit_code, 0, 'the clean control should pass when all imported files are reachable');
@@ -221,7 +221,7 @@ test('Fallow 4 keeps entry and dynamic discovery distinct from a dead-file contr
 
     writeFileSync(path(unreachableFile), 'export const unreachable = true;\n');
     const controlReport = assertFallowDeadCodeResult(
-      runFallowDeadCode(fallow, dir, [...controlRoots, dependencyFile, unreachableFile]), 'unreachable-file control');
+      runFallowDeadCode(fallow, dir, [...controlRoots, unreachableFile]), 'unreachable-file control');
     assert.equal(controlReport.exit_code, 1, 'a real dead-file finding must produce the supported findings exit status');
     assert.ok(controlReport.findings.some(finding =>
       finding.rule === 'unused-file' && finding.location.path === unreachableFile));
